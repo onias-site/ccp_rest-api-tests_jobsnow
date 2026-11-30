@@ -145,7 +145,7 @@ public class DefaultBotCommandsTest {
 
 		// the configured commands come in the alphabetical order of their canonical names (since 2026-10-15 they are found
 		// by botName, seeded by jb, vis and js), then the default ones
-		assertEquals("/permitirComandoAoUsuario, /responderFaleConosco, /ajustarHierarquiaDeHabilidades, /listarFaleConoscoIgnorados, /listarUsuariosIgnorados, /ticketsPendentes, "
+		assertEquals("/permitirComandoAoUsuario, /responderFaleConosco, /excluirRh, /ajustarHierarquiaDeHabilidades, /listarFaleConoscoIgnorados, /listarUsuariosIgnorados, /ticketsPendentes, "
 				+ "/avaliarSugestaoDeHabilidade, /salvarVaga, /salvarRh, /solucionarTicketsDeTokenDeLogin, /resolverStackTrace, /verificarEnderecoDoLinkedin, /idDoChat, /mostrarTodosOsComandos, /explicarEsteBot, /definirIdioma", answer);
 	}
 
@@ -169,7 +169,7 @@ public class DefaultBotCommandsTest {
 		assertEquals("Language set: English.", this.answerTo("/definirIdioma inglês"));
 
 		String commandsInEnglish = this.answerTo("/showAllCommands");
-		assertEquals("/allowCommandToUser, /answerContactUs, /fixSkillHierarchy, /ignoredContactUs, /ignoredUsers, /pendingTickets, "
+		assertEquals("/allowCommandToUser, /answerContactUs, /deleteRecruiter, /fixSkillHierarchy, /ignoredContactUs, /ignoredUsers, /pendingTickets, "
 				+ "/reviewSkillSuggestion, /saveJobPosting, /saveRecruiter, /solveLoginTokenTicket, /solveStackTrace, /verifyLinkedinAddress, /chatId, /showAllCommands, /explainThisBot, /setLanguage", commandsInEnglish);
 		assertTrue(this.answerTo("/explainThisBot").startsWith("Bot of administrative routines"));
 
