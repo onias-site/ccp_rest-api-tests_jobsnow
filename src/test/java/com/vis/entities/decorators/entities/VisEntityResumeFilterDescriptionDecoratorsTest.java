@@ -10,7 +10,7 @@ import com.vis.entities.VisEntityResumeFilterDescription;
 
 /**
  * vis_resume_filter_description: asynchronous writing through the queue (since 2026-11-30), {@code @CcpEntityCache(3600)},
- * daily disposable, transformer and validator. Disposable since 2026-11-28, its save goes through the bulk, which the
+ * weekly disposable (since 2026-11-30; daily before), transformer and validator. Disposable since 2026-11-28, its save goes through the bulk, which the
  * vis API does not have since 2026-11-15: saved there synchronously, the text shared with the link of a search of
  * resumes failed with the missing {@code CcpBulkExecutor} (500 in production on 2026-11-30), so the save goes to the queue.
  */
@@ -56,6 +56,6 @@ public class VisEntityResumeFilterDescriptionDecoratorsTest extends EntityDecora
 
 	@Test
 	public void disposable() {
-		this.shouldKeepDisposableCopyUntilDeadline(CcpEntityExpurgableOptions.daily);
+		this.shouldKeepDisposableCopyUntilDeadline(CcpEntityExpurgableOptions.weekly);
 	}
 }

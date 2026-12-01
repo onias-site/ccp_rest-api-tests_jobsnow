@@ -5,6 +5,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.Locale;
 import java.util.TimeZone;
 
 import org.junit.Test;
@@ -86,5 +87,58 @@ public class ExpurgableOptionsBehaviorTest {
 	public void theNextPeriodAfterAMomentStartsFromTheMoment() {
 		assertEquals(this.leapFebruary + ONE_DAY, (long) CcpEntityExpurgableOptions.daily.getNextTimeStamp(this.leapFebruary));
 		assertEquals("11/02/2024 12:00:00.000", CcpEntityExpurgableOptions.daily.getNextDate(this.leapFebruary));
+	}
+
+	/** A moment of the Brazilian calendar (America/Sao_Paulo). */
+	private static long brazilian(int year, int month, int day, int hour, int minute) {
+		GregorianCalendar calendar = new GregorianCalendar(TimeZone.getTimeZone("America/Sao_Paulo"));
+		calendar.clear();
+		calendar.set(year, month, day, hour, minute);
+		return calendar.getTimeInMillis();
+	}
+
+	/**
+	 * The week (since 2026-11-30) goes from Sunday to Saturday and its period is the year of the week and its number: the
+	 * Saturday 2026-11-28 is in week 48, the Sunday 2026-11-29 opens week 49, and the last days of December are already in
+	 * the first week of the next year (YYYY, never yyyy, which would make 202601, a week of the past).
+	 */
+	@Test
+	public void theWeekGoesFromSundayToSaturdayWithTheYearOfTheWeek() {
+		assertEquals("202648", CcpEntityExpurgableOptions.weekly.getFormattedDate(brazilian(2026, Calendar.NOVEMBER, 28, 23, 59)));
+		assertEquals("202649", CcpEntityExpurgableOptions.weekly.getFormattedDate(brazilian(2026, Calendar.NOVEMBER, 29, 0, 0)));
+		assertEquals("202649", CcpEntityExpurgableOptions.weekly.getFormattedDate(brazilian(2026, Calendar.NOVEMBER, 30, 10, 0)));
+		assertEquals("202701", CcpEntityExpurgableOptions.weekly.getFormattedDate(brazilian(2026, Calendar.DECEMBER, 31, 12, 0)));
+		assertEquals("202701", CcpEntityExpurgableOptions.weekly.getFormattedDate(brazilian(2027, Calendar.JANUARY, 2, 12, 0)));
+		assertEquals("202702", CcpEntityExpurgableOptions.weekly.getFormattedDate(brazilian(2027, Calendar.JANUARY, 3, 0, 0)));
+	}
+
+	/** The rule of the weeks does not depend on the locale of the JVM: a JVM in English of the UK starts the week on Monday. */
+	@Test
+	public void theWeekDoesNotDependOnTheLocaleOfTheJvm() {
+		Locale before = Locale.getDefault();
+		try {
+			Locale.setDefault(Locale.UK);
+			assertEquals("202649", CcpEntityExpurgableOptions.weekly.getFormattedDate(brazilian(2026, Calendar.NOVEMBER, 29, 10, 0)));
+			assertEquals(brazilian(2026, Calendar.DECEMBER, 6, 0, 0), (long) CcpEntityExpurgableOptions.weekly.getEndOfThePeriod("202649"));
+		} finally {
+			Locale.setDefault(before);
+		}
+	}
+
+	/** The end of a week is the next Sunday at 00:00, also across the turn of the year. */
+	@Test
+	public void theEndOfTheWeekIsTheNextSunday() {
+		assertEquals(brazilian(2026, Calendar.DECEMBER, 6, 0, 0), (long) CcpEntityExpurgableOptions.weekly.getEndOfThePeriod("202649"));
+		assertEquals(brazilian(2026, Calendar.DECEMBER, 27, 0, 0), (long) CcpEntityExpurgableOptions.weekly.getEndOfThePeriod("202652"));
+		assertEquals(brazilian(2027, Calendar.JANUARY, 3, 0, 0), (long) CcpEntityExpurgableOptions.weekly.getEndOfThePeriod("202701"));
+	}
+
+	/** A record of the week expires 7 days after its write, never at the turn of the week. */
+	@Test
+	public void aWeeklyRecordExpiresSevenDaysAfterTheWrite() {
+		long write = brazilian(2026, Calendar.NOVEMBER, 30, 19, 59);
+		assertEquals(write + 7 * ONE_DAY, (long) CcpEntityExpurgableOptions.weekly.getNextTimeStamp(write));
+		assertEquals("07/12/2026 19:59:00.000", CcpEntityExpurgableOptions.weekly.getNextDate(write));
+		assertEquals(7 * ONE_DAY, CcpEntityExpurgableOptions.weekly.getMilliseconds(write));
 	}
 }
