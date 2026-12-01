@@ -48,11 +48,11 @@ import com.jn.entities.JnEntityBotCommandStepEndMessage;
 import com.jn.json.fields.validation.JnJsonCommonsFields;
 import com.jn.json.fields.validation.JnJsonInstantMessengerFields;
 import com.jn.utils.JnGroupers;
+import com.ccp.especifications.db.utils.entity.decorators.enums.CcpEntityExpurgableOptions;
 import com.vis.business.job.posting.VisBusinessFindTheMostCoveredSkills;
 import com.vis.business.job.posting.VisBusinessJobPostingPublishingMessage;
 import com.vis.business.job.posting.VisBusinessPublishJobPostingsOfTheHour;
 import com.vis.business.job.posting.VisBusinessRegisterTheRecruitersOfTheJobPosting;
-import com.vis.business.job.posting.VisBusinessSaveTheResumeFilterOfTheJobPosting;
 import com.vis.business.job.posting.VisBusinessFindTheSkillsOfTheJobPosting;
 import com.vis.business.skill.VisSkillDictionary;
 import com.vis.business.telegram.VisSkillWordsInMemory;
@@ -66,7 +66,9 @@ import com.vis.entities.VisEntityRecruiterUnsubscribed;
 import com.vis.entities.VisEntityResume;
 import com.vis.entities.VisEntityResumeFilterDescription;
 import com.vis.entities.VisEntityVirtualJobPostingHour;
+import com.vis.entities.VisEntityVirtualResumeJobPostingWeek;
 import com.vis.json.transformers.VisJobPostingHourCombinations;
+import com.vis.json.transformers.VisJobPostingResumeWeekCombinations;
 import com.vis.json.transformers.VisJsonTransformerJobPostingId;
 
 /**
@@ -562,7 +564,14 @@ public class SaveJobPostingThroughSupportBotTest {
 		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(text));
 		int resumesCount = saved.getAsIntegerNumber(VisEntityJobPosting.Fields.resumesCount);
 		assertTrue("the text finds no resume in the local database", resumesCount > 0);
-		assertFalse(saved.containsField(VisBusinessSaveTheResumeFilterOfTheJobPosting.Fields.resumeIds));
+		// the ids of the resumes found are stored (2026-12-01) and the job posting is in the group of each one in the week
+		List<String> resumeIds = saved.getAsStringList(VisEntityJobPosting.Fields.resumeIds);
+		assertEquals("one id per resume found", resumesCount, resumeIds.size());
+		for (String resumeId : resumeIds) {
+			CcpJsonRepresentation child = this.childOfTheWeekOfTheResume(saved, resumeId);
+			assertEquals(text, child.getAsString(VisEntityJobPosting.Fields.description));
+			assertEquals(saved.getAsLongNumber(JnJsonCommonsFields.timestamp), child.getAsLongNumber(JnJsonCommonsFields.timestamp));
+		}
 		assertFalse(saved.containsField(VisBusinessRegisterTheRecruitersOfTheJobPosting.Fields.recruiterEmails));
 
 		CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
@@ -592,6 +601,62 @@ public class SaveJobPostingThroughSupportBotTest {
 		this.savedJobPostings.add(this.keyOf(secondText));
 		assertTrue(VisEntityJobPosting.ENTITY.exists(this.keyOf(secondText)));
 		assertEquals("a second job posting on the same day sends no e-mail", 1, this.emailsTo(recruiterEmail).size());
+	}
+
+	/**
+	 * The child of the job posting in the group of the resume in the week of the saving (2026-12-01).
+	 * @param saved the job posting as stored
+	 * @param resumeId the id of the resume
+	 * @return the child, a JSON with the text, the millisecond of the saving and the id of the job posting
+	 */
+	private CcpJsonRepresentation childOfTheWeekOfTheResume(CcpJsonRepresentation saved, String resumeId) {
+		Long timestamp = saved.getAsLongNumber(JnJsonCommonsFields.timestamp);
+		String period = CcpEntityExpurgableOptions.weekly.getFormattedDate(timestamp);
+		CcpJsonRepresentation groupOfTheWeek = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityVirtualResumeJobPostingWeek.Fields.year, Integer.parseInt(period.substring(0, 4)))
+				.put(VisEntityVirtualResumeJobPostingWeek.Fields.week, Integer.parseInt(period.substring(4)))
+				.put(VisEntityVirtualResumeJobPostingWeek.Fields.resumeId, resumeId);
+		String parentId = VisEntityVirtualResumeJobPostingWeek.ENTITY.calculateId(groupOfTheWeek);
+		String parentName = VisEntityVirtualResumeJobPostingWeek.ENTITY.getEntityMetaData().entityName;
+		String childName = VisEntityJobPosting.ENTITY.getEntityMetaData().entityName;
+		List<String> children = JnGroupers.getChildren(false, parentName, childName, parentId);
+		String recordId = VisEntityJobPosting.ENTITY.calculateId(saved);
+		for (String childText : children) {
+			CcpJsonRepresentation child = new CcpJsonRepresentation(childText);
+			boolean thisRecord = recordId.equals(child.getAsString(JnJsonCommonsFields.id));
+			if (thisRecord) {
+				return child;
+			}
+		}
+		throw new AssertionError("the job posting is not a child of the group of the resume " + resumeId + " in the week " + period);
+	}
+
+	/**
+	 * The week of the groups of the resumes is the one of the saving by the Brazilian rule, its year being the year of the
+	 * week: December 31st of 2026 is in the first week of 2027 (2026-12-01).
+	 */
+	@Test
+	public void theWeekOfTheGroupsOfTheResumesIsTheWeekOfTheSaving() {
+		this.assertTheWeekOfTheGroups(2026, 12, 1, 2026, 49);
+		this.assertTheWeekOfTheGroups(2026, 12, 31, 2027, 1);
+		this.assertTheWeekOfTheGroups(2027, 1, 2, 2027, 1);
+		this.assertTheWeekOfTheGroups(2027, 1, 3, 2027, 2);
+		CcpJsonRepresentation withoutResumes = CcpOtherConstants.EMPTY_JSON.put(JnJsonCommonsFields.timestamp, this.run);
+		assertTrue("no resume found, no group", VisJobPostingResumeWeekCombinations.INSTANCE.apply(withoutResumes).isEmpty());
+	}
+
+	private void assertTheWeekOfTheGroups(int year, int month, int day, int expectedYear, int expectedWeek) {
+		ZonedDateTime saving = ZonedDateTime.of(year, month, day, 12, 0, 0, 0, ZoneId.of("America/Sao_Paulo"));
+		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
+				.put(JnJsonCommonsFields.timestamp, saving.toInstant().toEpochMilli())
+				.put(VisEntityJobPosting.Fields.resumeIds, Arrays.asList("1a", "-2b"));
+		List<CcpJsonRepresentation> groups = VisJobPostingResumeWeekCombinations.INSTANCE.apply(jobPosting);
+		assertEquals("one group per resume", 2, groups.size());
+		for (CcpJsonRepresentation group : groups) {
+			assertEquals(saving.toString(), expectedYear, (int) group.getAsIntegerNumber(VisEntityVirtualResumeJobPostingWeek.Fields.year));
+			assertEquals(saving.toString(), expectedWeek, (int) group.getAsIntegerNumber(VisEntityVirtualResumeJobPostingWeek.Fields.week));
+		}
+		assertEquals("-2b", groups.get(1).getAsString(VisEntityVirtualResumeJobPostingWeek.Fields.resumeId));
 	}
 
 	/**

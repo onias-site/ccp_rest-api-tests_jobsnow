@@ -25,6 +25,9 @@
 			},
 			"timestamp": {
 				"type": "long"
+			},
+			"resumeIds": {
+				"type": "keyword"
 			}
 		}
 	}
