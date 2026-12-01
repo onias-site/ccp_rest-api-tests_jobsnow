@@ -60,6 +60,7 @@ import com.vis.json.fields.validation.VisJsonCommonsFields;
 import com.jn.entities.JnEntityDisposableRecord;
 import com.vis.entities.VisEntityJobPosting;
 import com.vis.entities.VisEntityRecruiter;
+import com.vis.entities.VisEntityJobPostingEmailRecipient;
 import com.vis.entities.VisEntityRecruiterResumes;
 import com.vis.entities.VisEntityRecruiterUnsubscribed;
 import com.vis.entities.VisEntityResume;
@@ -167,6 +168,8 @@ public class SaveJobPostingThroughSupportBotTest {
 			CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
 			VisEntityRecruiter.ENTITY.deleteAnyWhere(recruiterKey);
 			VisEntityRecruiterResumes.ENTITY.delete(recruiterKey);
+			CcpJsonRepresentation recipientKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPostingEmailRecipient.Fields.email, recruiterEmail);
+			VisEntityJobPostingEmailRecipient.ENTITY.delete(recipientKey);
 		}
 	}
 
@@ -324,6 +327,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertFalse("a text without skills is not saved", VisEntityJobPosting.ENTITY.exists(key));
 		CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
 		assertTrue("the recruiters are registered before the refusal", VisEntityRecruiter.ENTITY.exists(recruiterKey));
+		CcpJsonRepresentation recipientKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPostingEmailRecipient.Fields.email, recruiterEmail);
+		assertFalse("no e-mail went, no recipient is recorded", VisEntityJobPostingEmailRecipient.ENTITY.exists(recipientKey));
 	}
 
 	/**
@@ -577,6 +582,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		String expectedSubject = shown > 1 ? shown + " currículos encontrados para o anuncio de vaga " + firstLine : "currículo encontrado para o anuncio de vaga " + firstLine;
 		assertEquals("the subject counts the resumes and names the first line of the text", expectedSubject, subject);
 		assertTrue(VisEntityRecruiterResumes.ENTITY.exists(recruiterKey));
+		CcpJsonRepresentation recipientKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPostingEmailRecipient.Fields.email, recruiterEmail);
+		assertTrue("the recipient of the e-mail that went is recorded", VisEntityJobPostingEmailRecipient.ENTITY.exists(recipientKey));
 
 		String secondText = "Segunda vaga " + this.run + " para pessoa desenvolvedora com Java e SQL, contrato PJ, envie o curriculo para "
 				+ recruiterEmail + " ainda hoje, por favor.";
