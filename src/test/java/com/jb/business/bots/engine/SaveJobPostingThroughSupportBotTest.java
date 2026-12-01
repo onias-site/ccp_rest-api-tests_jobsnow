@@ -1,5 +1,9 @@
 package com.jb.business.bots.engine;
 
+import static org.junit.Assert.fail;
+
+import com.ccp.flow.CcpErrorFlowDisturb;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -47,9 +51,13 @@ import com.jn.entities.JnEntityBotCommandStep;
 import com.jn.entities.JnEntityBotCommandStepEndMessage;
 import com.jn.json.fields.validation.JnJsonCommonsFields;
 import com.jn.json.fields.validation.JnJsonInstantMessengerFields;
+import com.jn.entities.JnEntityGrouper;
 import com.jn.utils.JnGroupers;
 import com.ccp.especifications.db.utils.entity.decorators.enums.CcpEntityExpurgableOptions;
 import com.vis.business.job.posting.VisBusinessFindTheMostCoveredSkills;
+import com.vis.business.job.posting.VisBusinessJobPostingsOfTheResume;
+import com.vis.business.job.posting.VisBusinessSaveTheResumeFilterOfTheJobPosting;
+import com.vis.business.resume.filter.VisBusinessCountTheResumesOfTheFilter;
 import com.vis.business.job.posting.VisBusinessJobPostingPublishingMessage;
 import com.vis.business.job.posting.VisBusinessPublishJobPostingsOfTheHour;
 import com.vis.business.job.posting.VisBusinessRegisterTheRecruitersOfTheJobPosting;
@@ -632,6 +640,74 @@ public class SaveJobPostingThroughSupportBotTest {
 	}
 
 	/**
+	 * The owner of a resume found by a job posting sees it in the tab "posts" of "Minhas vagas" (2026-12-01): the text, the
+	 * moment of the saving and the id, in the group of the resume in the current week; the owner of a resume the job
+	 * posting did not find does not see it, and a candidate without a resume gets 404.
+	 */
+	@Test
+	public void theOwnerOfAResumeFoundSeesTheJobPostingOfTheWeek() {
+		// the owner has every skill the text asks for (the search requires the largest set some resume has), and the
+		// skills are not the ones of the other texts of the class, whose filters would already have a text
+		String text = "Vaga " + this.run + " para pessoa desenvolvedora com Python, Django, PostgreSQL e Docker, trabalhando com "
+				+ "integracoes e filas, contrato PJ, inicio imediato e trabalho remoto.";
+		CcpJsonRepresentation textInput = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, text);
+		CcpJsonRepresentation skillsOfTheText = VisBusinessFindTheSkillsOfTheJobPosting.INSTANCE.execute(textInput);
+		List<String> requestedSkills = skillsOfTheText.getAsStringList(VisBusinessFindTheSkillsOfTheJobPosting.Fields.requestedSkills);
+		this.saveResume("owner", requestedSkills.toArray(new String[0]));
+		this.saveResume("other", "COBOL");
+		// the search reads the groups of the resumes by a query: the groups just written must be visible to it
+		String grouperIndex = JnEntityGrouper.ENTITY.getEntityMetaData().entityName;
+		ElasticsearchLocal.refresh(grouperIndex);
+		// the count of the search of the filters stays 1 hour in the cache: a run of the last hour, without this owner,
+		// would answer for it
+		CcpJsonRepresentation withTheSkills = skillsOfTheText.put(VisEntityJobPosting.Fields.description, text);
+		CcpJsonRepresentation withThePossibleSkills = VisBusinessFindTheMostCoveredSkills.INSTANCE.execute(withTheSkills);
+		CcpJsonRepresentation withTheFilter = VisBusinessSaveTheResumeFilterOfTheJobPosting.INSTANCE.execute(withThePossibleSkills);
+		String filterId = withTheFilter.getAsString(VisBusinessSaveTheResumeFilterOfTheJobPosting.Fields.filterId);
+		VisBusinessCountTheResumesOfTheFilter.getCache(filterId).delete();
+		this.operatorTypes("/saveJobPosting");
+		this.operatorTypes(text);
+		CcpJsonRepresentation key = this.keyOf(text);
+		this.savedJobPostings.add(key);
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(key);
+		String recordId = VisEntityJobPosting.ENTITY.calculateId(saved);
+
+		CcpJsonRepresentation ofTheOwner = this.jobPostingsOfTheResume("owner");
+		Long now = System.currentTimeMillis();
+		String period = CcpEntityExpurgableOptions.weekly.getFormattedDate(now);
+		assertEquals(Integer.parseInt(period.substring(0, 4)), (int) ofTheOwner.getAsIntegerNumber(VisEntityVirtualResumeJobPostingWeek.Fields.year));
+		assertEquals(Integer.parseInt(period.substring(4)), (int) ofTheOwner.getAsIntegerNumber(VisEntityVirtualResumeJobPostingWeek.Fields.week));
+		List<CcpJsonRepresentation> jobPostings = ofTheOwner.getAsJsonList(VisBusinessJobPostingsOfTheResume.ResponseFields.jobPostings);
+		CcpJsonRepresentation found = null;
+		for (CcpJsonRepresentation jobPosting : jobPostings) {
+			if (recordId.equals(jobPosting.getAsString(JnJsonCommonsFields.id))) {
+				found = jobPosting;
+			}
+		}
+		assertTrue("the owner of a resume found does not see the job posting", found != null);
+		assertEquals(text, found.getAsString(VisEntityJobPosting.Fields.description));
+		assertEquals(saved.getAsLongNumber(JnJsonCommonsFields.timestamp), found.getAsLongNumber(JnJsonCommonsFields.timestamp));
+
+		List<CcpJsonRepresentation> ofTheOther = this.jobPostingsOfTheResume("other").getAsJsonList(VisBusinessJobPostingsOfTheResume.ResponseFields.jobPostings);
+		for (CcpJsonRepresentation jobPosting : ofTheOther) {
+			assertFalse("a resume the job posting did not find", recordId.equals(jobPosting.getAsString(JnJsonCommonsFields.id)));
+		}
+
+		try {
+			this.jobPostingsOfTheResume("without-resume");
+			fail("a candidate without a resume gets 404");
+		} catch (CcpErrorFlowDisturb expected) {
+			assertEquals(404, expected.status.asNumber());
+		}
+	}
+
+	private CcpJsonRepresentation jobPostingsOfTheResume(String name) {
+		String email = "jobposting." + name + "." + this.run + "@jobsnow.com";
+		CcpJsonRepresentation input = CcpOtherConstants.EMPTY_JSON.put(VisBusinessJobPostingsOfTheResume.Fields.email, email);
+		return VisBusinessJobPostingsOfTheResume.INSTANCE.execute(input);
+	}
+
+	/**
 	 * The week of the groups of the resumes is the one of the saving by the Brazilian rule, its year being the year of the
 	 * week: December 31st of 2026 is in the first week of 2027 (2026-12-01).
 	 */
@@ -782,7 +858,7 @@ public class SaveJobPostingThroughSupportBotTest {
 				.put(VisEntityResume.Fields.desiredJob, "developer")
 				.put(VisEntityResume.Fields.disponibility, 5)
 				.put(VisEntityResume.Fields.experience, 4)
-				.put(VisEntityResume.Fields.linkedinAddress, "https://www.linkedin.com/in/onias")
+				.put(VisEntityResume.Fields.linkedinAddress, "https://www.linkedin.com/in/jobposting-" + name + "-" + this.run)
 				.put(VisEntityResume.Fields.resumeType, 1)
 				.put(VisEntityResume.Fields.temporallyJobTime, 0)
 				.put(VisEntityResume.Fields.pj, 9_000)

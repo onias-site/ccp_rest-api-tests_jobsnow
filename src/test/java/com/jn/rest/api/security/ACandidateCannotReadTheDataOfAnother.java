@@ -121,6 +121,20 @@ public class ACandidateCannotReadTheDataOfAnother {
 		assertTrue("status " + status + ": " + response.body(), status == 401);
 	}
 
+	/**
+	 * The job postings of the week of a resume (2026-12-01) open only to the session of its owner: the attacker gets 401;
+	 * the victim, who has no resume, 404.
+	 */
+	@Test
+	public void theJobPostingsOfTheWeekOpenOnlyToTheOwnerOfTheResume() {
+		String path = "resume/" + this.victim.VALID_EMAIL + "/job-postings";
+		HttpResponse<String> byTheAttacker = SecurityHttp.send(SecurityHttp.VIS, "GET", path, "{}", this.attacker, ATTACKER_TOKEN);
+		HttpResponse<String> byTheVictim = SecurityHttp.send(SecurityHttp.VIS, "GET", path, "{}", this.victim, VICTIM_TOKEN);
+
+		assertTrue("the attacker: status " + byTheAttacker.statusCode() + ": " + byTheAttacker.body(), byTheAttacker.statusCode() == 401);
+		assertTrue("the victim: status " + byTheVictim.statusCode() + ": " + byTheVictim.body(), byTheVictim.statusCode() == 404);
+	}
+
 	@Test
 	public void theSessionOfOneCandidateDoesNotOpenTheLoginRoutesOfAnother() {
 		String path = "login/" + this.victim.VALID_EMAIL + "/" + ATTACKER_TOKEN;
