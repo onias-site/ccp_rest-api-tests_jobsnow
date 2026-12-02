@@ -457,8 +457,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		String message = pieces.get(0);
 		System.out.println("MESSAGE WITH RESUMES:\n" + message);
 		// since 2026-11-27 the paragraph to the candidates is the header and the request to forward is the footer
-		assertTrue(message, message.startsWith("<b>Enviamos gratuitamente e todos os dias o seu currículo a 2 mil e-mails de recrutadores e entregamos vagas aderentes ao teu perfil, basta <a href=\""));
-		assertTrue(message, message.contains("/meus-dados/sobre-mim\">clicar aqui</a></b>\nVaga &lt;Java&gt; &amp; Spring "));
+		assertTrue(message, message.startsWith("<b>Cansou de vasculhar vagas deste grupo procurando algo compatível com você? <a href=\""));
+		assertTrue(message, message.contains("/meus-dados/vagas?tab=posts\">Clique aqui</a>. Além disso, enviamos seu currículo para 2 mil e-mails de RH de segunda a sexta</b>\nVaga &lt;Java&gt; &amp; Spring "));
 		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.\n"
 				+ "Esta vaga por exemplo encontrou 12 currículos (média CLT R$ 9.500,00, média PJ não informada, média de experiência 4,5 anos) "
 				+ "<a href=\"https://onias.site/curriculos/buscar?filtro=abc&email=" + SHARING_EMAIL + "\">Ver quais são estes currículos</a></b>\n\n"));
@@ -498,7 +498,7 @@ public class SaveJobPostingThroughSupportBotTest {
 		String lastPiece = pieces.get(pieces.size() - 1);
 		assertTrue(lastPiece, lastPiece.startsWith("<b>Recrutador, cadastre vagas"));
 		assertTrue(lastPiece, lastPiece.endsWith("VOCÊ PUDER 🙏🙏🙏]</b>"));
-		assertTrue(pieces.get(0), pieces.get(0).startsWith("<b>Enviamos gratuitamente"));
+		assertTrue(pieces.get(0), pieces.get(0).startsWith("<b>Cansou de vasculhar vagas"));
 		String textPieces = String.join(" ", pieces.subList(0, pieces.size() - 1));
 		String expected = description.replace("&", "&amp;").replaceAll("\\s+", " ");
 		assertTrue("the text is kept whole", textPieces.replaceAll("\\s+", " ").contains(expected));
@@ -546,7 +546,7 @@ public class SaveJobPostingThroughSupportBotTest {
 				continue;
 			}
 			assertEquals("user", message.getAsString(JnJsonInstantMessengerFields.botName));
-			assertTrue(messageText, messageText.startsWith("<b>Enviamos gratuitamente"));
+			assertTrue(messageText, messageText.startsWith("<b>Cansou de vasculhar vagas"));
 			boolean firstTime = chatsOfThisJobPosting.add(message.getAsLongNumber(JnJsonInstantMessengerFields.chatId));
 			assertTrue("a group got the job posting twice", firstTime);
 		}
