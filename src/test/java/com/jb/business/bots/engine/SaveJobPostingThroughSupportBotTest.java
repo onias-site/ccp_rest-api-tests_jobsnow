@@ -696,7 +696,7 @@ public class SaveJobPostingThroughSupportBotTest {
 		List<String> skills = saved.getAsStringList(VisEntityJobPosting.Fields.skills);
 		assertTrue("the skills of the text", skills.contains("JAVA") && skills.contains("SQL"));
 		for (String skill : skills) {
-			CcpJsonRepresentation child = this.childOfTheWeekOfTheSkill(saved, skill);
+			CcpJsonRepresentation child = this.childOfTheWeekOfTheSkill(saved, skill.toUpperCase());
 			assertEquals(saved.getAsLongNumber(JnJsonCommonsFields.timestamp), child.getAsLongNumber(JnJsonCommonsFields.timestamp));
 			assertFalse("the child has no text", child.containsField(VisEntityJobPosting.Fields.description));
 		}
@@ -877,9 +877,9 @@ public class SaveJobPostingThroughSupportBotTest {
 		ZonedDateTime saving = ZonedDateTime.of(2026, 12, 31, 12, 0, 0, 0, ZoneId.of("America/Sao_Paulo"));
 		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
 				.put(JnJsonCommonsFields.timestamp, saving.toInstant().toEpochMilli())
-				.put(VisEntityJobPosting.Fields.skills, Arrays.asList("JAVA", "BACKEND"));
+				.put(VisEntityJobPosting.Fields.skills, Arrays.asList("JAVA", "BACKEND", "java"));
 		List<CcpJsonRepresentation> groups = VisJobPostingSkillWeekCombinations.INSTANCE.apply(jobPosting);
-		assertEquals("one group per skill", 2, groups.size());
+		assertEquals("one group per skill, whatever its case", 2, groups.size());
 		for (CcpJsonRepresentation group : groups) {
 			assertEquals(2027, (int) group.getAsIntegerNumber(VisEntityVirtualSkillJobPostingWeek.Fields.year));
 			assertEquals(1, (int) group.getAsIntegerNumber(VisEntityVirtualSkillJobPostingWeek.Fields.week));
