@@ -28,6 +28,9 @@
 			},
 			"resumeIds": {
 				"type": "keyword"
+			},
+			"skills": {
+				"type": "keyword"
 			}
 		}
 	}

@@ -76,8 +76,10 @@ import com.vis.entities.VisEntityResume;
 import com.vis.entities.VisEntityResumeFilterDescription;
 import com.vis.entities.VisEntityVirtualJobPostingHour;
 import com.vis.entities.VisEntityVirtualResumeJobPostingWeek;
+import com.vis.entities.VisEntityVirtualSkillJobPostingWeek;
 import com.vis.json.transformers.VisJobPostingHourCombinations;
 import com.vis.json.transformers.VisJobPostingResumeWeekCombinations;
+import com.vis.json.transformers.VisJobPostingSkillWeekCombinations;
 import com.vis.json.transformers.VisJsonTransformerJobPostingId;
 
 /**
@@ -689,6 +691,15 @@ public class SaveJobPostingThroughSupportBotTest {
 			assertEquals(text, child.getAsString(VisEntityJobPosting.Fields.description));
 			assertEquals(saved.getAsLongNumber(JnJsonCommonsFields.timestamp), child.getAsLongNumber(JnJsonCommonsFields.timestamp));
 		}
+		// the skills of the text, each one found and its parents, are stored (2026-12-02) and the job posting is in the
+		// group of each one in the week, with the millisecond of the saving and its id only
+		List<String> skills = saved.getAsStringList(VisEntityJobPosting.Fields.skills);
+		assertTrue("the skills of the text", skills.contains("JAVA") && skills.contains("SQL"));
+		for (String skill : skills) {
+			CcpJsonRepresentation child = this.childOfTheWeekOfTheSkill(saved, skill);
+			assertEquals(saved.getAsLongNumber(JnJsonCommonsFields.timestamp), child.getAsLongNumber(JnJsonCommonsFields.timestamp));
+			assertFalse("the child has no text", child.containsField(VisEntityJobPosting.Fields.description));
+		}
 		assertFalse(saved.containsField(VisBusinessRegisterTheRecruitersOfTheJobPosting.Fields.recruiterEmails));
 
 		CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
@@ -746,6 +757,34 @@ public class SaveJobPostingThroughSupportBotTest {
 			}
 		}
 		throw new AssertionError("the job posting is not a child of the group of the resume " + resumeId + " in the week " + period);
+	}
+
+	/**
+	 * The child of the job posting in the group of the skill in the week of the saving (2026-12-02).
+	 * @param saved the job posting as stored
+	 * @param skill a skill of the text
+	 * @return the child, a JSON with the millisecond of the saving and the id of the job posting
+	 */
+	private CcpJsonRepresentation childOfTheWeekOfTheSkill(CcpJsonRepresentation saved, String skill) {
+		Long timestamp = saved.getAsLongNumber(JnJsonCommonsFields.timestamp);
+		String period = CcpEntityExpurgableOptions.weekly.getFormattedDate(timestamp);
+		CcpJsonRepresentation groupOfTheWeek = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityVirtualSkillJobPostingWeek.Fields.year, Integer.parseInt(period.substring(0, 4)))
+				.put(VisEntityVirtualSkillJobPostingWeek.Fields.week, Integer.parseInt(period.substring(4)))
+				.put(VisEntityVirtualSkillJobPostingWeek.Fields.skill, skill);
+		String parentId = VisEntityVirtualSkillJobPostingWeek.ENTITY.calculateId(groupOfTheWeek);
+		String parentName = VisEntityVirtualSkillJobPostingWeek.ENTITY.getEntityMetaData().entityName;
+		String childName = VisEntityJobPosting.ENTITY.getEntityMetaData().entityName;
+		List<String> children = JnGroupers.getChildren(false, parentName, childName, parentId);
+		String recordId = VisEntityJobPosting.ENTITY.calculateId(saved);
+		for (String childText : children) {
+			CcpJsonRepresentation child = new CcpJsonRepresentation(childText);
+			boolean thisRecord = recordId.equals(child.getAsString(JnJsonCommonsFields.id));
+			if (thisRecord) {
+				return child;
+			}
+		}
+		throw new AssertionError("the job posting is not a child of the group of the skill " + skill + " in the week " + period);
 	}
 
 	/**
@@ -828,6 +867,26 @@ public class SaveJobPostingThroughSupportBotTest {
 		this.assertTheWeekOfTheGroups(2027, 1, 3, 2027, 2);
 		CcpJsonRepresentation withoutResumes = CcpOtherConstants.EMPTY_JSON.put(JnJsonCommonsFields.timestamp, this.run);
 		assertTrue("no resume found, no group", VisJobPostingResumeWeekCombinations.INSTANCE.apply(withoutResumes).isEmpty());
+	}
+
+	/**
+	 * The groups of the skills are one per skill of the text, in the week of the saving by the Brazilian rule (2026-12-02).
+	 */
+	@Test
+	public void theGroupsOfTheSkillsAreOnePerSkillInTheWeekOfTheSaving() {
+		ZonedDateTime saving = ZonedDateTime.of(2026, 12, 31, 12, 0, 0, 0, ZoneId.of("America/Sao_Paulo"));
+		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
+				.put(JnJsonCommonsFields.timestamp, saving.toInstant().toEpochMilli())
+				.put(VisEntityJobPosting.Fields.skills, Arrays.asList("JAVA", "BACKEND"));
+		List<CcpJsonRepresentation> groups = VisJobPostingSkillWeekCombinations.INSTANCE.apply(jobPosting);
+		assertEquals("one group per skill", 2, groups.size());
+		for (CcpJsonRepresentation group : groups) {
+			assertEquals(2027, (int) group.getAsIntegerNumber(VisEntityVirtualSkillJobPostingWeek.Fields.year));
+			assertEquals(1, (int) group.getAsIntegerNumber(VisEntityVirtualSkillJobPostingWeek.Fields.week));
+		}
+		assertEquals("BACKEND", groups.get(1).getAsString(VisEntityVirtualSkillJobPostingWeek.Fields.skill));
+		CcpJsonRepresentation withoutSkills = CcpOtherConstants.EMPTY_JSON.put(JnJsonCommonsFields.timestamp, this.run);
+		assertTrue("no skill, no group", VisJobPostingSkillWeekCombinations.INSTANCE.apply(withoutSkills).isEmpty());
 	}
 
 	private void assertTheWeekOfTheGroups(int year, int month, int day, int expectedYear, int expectedWeek) {
