@@ -752,6 +752,44 @@ public class ResumesToRecruitersTest {
 	}
 
 	/**
+	 * A recruiter who opens their own resume (the e-mail of the recruiter is the e-mail of the candidate) and gives it an
+	 * alias saves no view, while another recruiter opening the same resume does (since 2026-12-02).
+	 */
+	@Test
+	public void aRecruiterOpeningTheirOwnResumeSavesNoView() {
+		String ownerAndRecruiter = this.candidate("proprio");
+		String otherRecruiter = this.recruiter("proprio-outro", "gmail.com");
+		this.saveRecruiter(ownerAndRecruiter);
+		this.saveRecruiter(otherRecruiter);
+		String job = "Analista do proprio cv " + this.run;
+		this.saveResume(this.resume("proprio", job));
+		sendTo(ownerAndRecruiter, otherRecruiter);
+		CcpJsonRepresentation ownLink = linkOf(ownerAndRecruiter, rowOf(rowsOf(ownerAndRecruiter), job));
+		CcpJsonRepresentation otherLink = linkOf(otherRecruiter, rowOf(rowsOf(otherRecruiter), job));
+		CcpJsonRepresentation ownViewKey = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityViewedResume.Fields.linkedin, this.linkedin("proprio"))
+				.put(VisEntityViewedResume.Fields.email, ownerAndRecruiter);
+		CcpJsonRepresentation otherViewKey = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityViewedResume.Fields.linkedin, this.linkedin("proprio"))
+				.put(VisEntityViewedResume.Fields.email, otherRecruiter);
+		try {
+			CcpJsonRepresentation opened = VisServiceRecruiterResumes.ViewResumeFromEmail.execute(ownLink);
+			assertEquals(this.linkedin("proprio"), opened.getAsString(VisEntityResume.Fields.linkedinAddress));
+			CcpJsonRepresentation renamed = ownLink.put(VisEntityViewedResume.Fields.alias, "Meu proprio curriculo");
+			CcpJsonRepresentation savedAlias = VisServiceRecruiterResumes.SaveResumeAliasFromEmail.execute(renamed);
+			assertEquals("Meu proprio curriculo", savedAlias.getAsString(VisEntityViewedResume.Fields.alias));
+			assertFalse("opening the own resume saves no view", VisEntityViewedResume.ENTITY.exists(ownViewKey));
+			assertFalse(VisEntityViewedResume.ENTITY.getTwinEntity().exists(ownViewKey));
+
+			VisServiceRecruiterResumes.ViewResumeFromEmail.execute(otherLink);
+			assertTrue("another recruiter still saves the view", VisEntityViewedResume.ENTITY.exists(otherViewKey));
+		} finally {
+			VisEntityViewedResume.ENTITY.deleteAnyWhere(ownViewKey);
+			VisEntityViewedResume.ENTITY.deleteAnyWhere(otherViewKey);
+		}
+	}
+
+	/**
 	 * Deleting the view moves it to the twin {@code vis_inactive_viewed_resume}, and the next e-mail no longer sends the
 	 * resume to that recruiter, while another recruiter still receives it; opening the resume again keeps the view in the
 	 * twin (since 2026-11-13; until then it brought the view back), so the resume does not return to the e-mail.
