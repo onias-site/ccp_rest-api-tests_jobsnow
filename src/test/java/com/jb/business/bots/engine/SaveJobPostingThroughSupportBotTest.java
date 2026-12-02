@@ -12,6 +12,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -846,6 +847,67 @@ public class SaveJobPostingThroughSupportBotTest {
 			fail("a candidate without a resume gets 404");
 		} catch (CcpErrorFlowDisturb expected) {
 			assertEquals(404, expected.status.asNumber());
+		}
+	}
+
+	/**
+	 * A resume registered after the job posting sees it in the tab "posts" when it has every skill the job posting required
+	 * (2026-12-02): the groups of its skills in the week give the job posting, which keeps its required skills; a resume
+	 * with only the broader skills of the required ones (BACKEND for a job posting of PHP) does not see it.
+	 */
+	@Test
+	public void aResumeRegisteredAfterTheJobPostingSeesItWhenItHasTheRequiredSkills() {
+		String text = "Vaga " + this.run + " para pessoa desenvolvedora com Python, Django, PostgreSQL e Docker, trabalhando com "
+				+ "integracoes e filas, contrato PJ, inicio imediato e trabalho remoto.";
+		CcpJsonRepresentation textInput = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, text);
+		CcpJsonRepresentation skillsOfTheText = VisBusinessFindTheSkillsOfTheJobPosting.INSTANCE.execute(textInput);
+		List<String> requestedSkills = skillsOfTheText.getAsStringList(VisBusinessFindTheSkillsOfTheJobPosting.Fields.requestedSkills);
+		this.saveResume("owner", requestedSkills.toArray(new String[0]));
+		String grouperIndex = JnEntityGrouper.ENTITY.getEntityMetaData().entityName;
+		ElasticsearchLocal.refresh(grouperIndex);
+		CcpJsonRepresentation withTheSkills = skillsOfTheText.put(VisEntityJobPosting.Fields.description, text);
+		CcpJsonRepresentation withThePossibleSkills = VisBusinessFindTheMostCoveredSkills.INSTANCE.execute(withTheSkills);
+		CcpJsonRepresentation withTheFilter = VisBusinessSaveTheResumeFilterOfTheJobPosting.INSTANCE.execute(withThePossibleSkills);
+		String filterId = withTheFilter.getAsString(VisBusinessSaveTheResumeFilterOfTheJobPosting.Fields.filterId);
+		VisBusinessCountTheResumesOfTheFilter.getCache(filterId).delete();
+		this.operatorTypes("/saveJobPosting");
+		this.operatorTypes(text);
+		CcpJsonRepresentation key = this.keyOf(text);
+		this.savedJobPostings.add(key);
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(key);
+		String recordId = VisEntityJobPosting.ENTITY.calculateId(saved);
+		List<String> requiredSkills = saved.getAsStringList(VisEntityJobPosting.Fields.requiredSkills);
+		assertFalse("the required skills are stored", requiredSkills.isEmpty());
+
+		// registered after the job posting, with every required skill: not found by the search, seen by its skills
+		this.saveResume("late", requiredSkills.toArray(new String[0]));
+		List<CcpJsonRepresentation> ofTheLate = this.jobPostingsOfTheResume("late").getAsJsonList(VisBusinessJobPostingsOfTheResume.ResponseFields.jobPostings);
+		CcpJsonRepresentation found = null;
+		for (CcpJsonRepresentation jobPosting : ofTheLate) {
+			if (recordId.equals(jobPosting.getAsString(JnJsonCommonsFields.id))) {
+				found = jobPosting;
+			}
+		}
+		assertTrue("a resume registered after the job posting with its required skills does not see it", found != null);
+		assertEquals(text, found.getAsString(VisEntityJobPosting.Fields.description));
+		assertEquals(saved.getAsLongNumber(JnJsonCommonsFields.timestamp), found.getAsLongNumber(JnJsonCommonsFields.timestamp));
+
+		// only the broader required skills (the ones with another required skill below them): not seen
+		VisSkillWordsInMemory words = VisSkillDictionary.getWords();
+		List<String> broaderSkills = new ArrayList<>();
+		for (String requiredSkill : requiredSkills) {
+			Set<String> below = new LinkedHashSet<>(words.getSkillAndItsDescendants(requiredSkill));
+			below.remove(requiredSkill.toUpperCase());
+			boolean broader = requiredSkills.stream().anyMatch(other -> below.contains(other.toUpperCase()));
+			if (broader) {
+				broaderSkills.add(requiredSkill);
+			}
+		}
+		assertFalse("the text has no required skill above another one", broaderSkills.isEmpty());
+		this.saveResume("broad", broaderSkills.toArray(new String[0]));
+		List<CcpJsonRepresentation> ofTheBroad = this.jobPostingsOfTheResume("broad").getAsJsonList(VisBusinessJobPostingsOfTheResume.ResponseFields.jobPostings);
+		for (CcpJsonRepresentation jobPosting : ofTheBroad) {
+			assertFalse("a resume with only the broader skills sees the job posting", recordId.equals(jobPosting.getAsString(JnJsonCommonsFields.id)));
 		}
 	}
 
