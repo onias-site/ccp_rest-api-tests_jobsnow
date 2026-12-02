@@ -70,6 +70,7 @@ import com.vis.entities.VisEntityJobPosting;
 import com.vis.entities.VisEntityRecruiter;
 import com.vis.entities.VisEntityJobPostingEmailRecipient;
 import com.vis.entities.VisEntityRecruiterResumes;
+import com.vis.entities.VisEntityRecruiterSignUpReturn;
 import com.vis.entities.VisEntityRecruiterUnsubscribed;
 import com.vis.entities.VisEntityResume;
 import com.vis.entities.VisEntityResumeFilterDescription;
@@ -128,7 +129,7 @@ public class SaveJobPostingThroughSupportBotTest {
 
 	@BeforeClass
 	public static void resaveBotConfiguration() {
-		List<CcpEntityConfigurator> configurators = Arrays.asList(JbEntityBot.INSTANCE, JnEntityBotCommand.INSTANCE, JnEntityBotCommandStep.INSTANCE, JnEntityBotCommandStepEndMessage.INSTANCE, JnEntityBotCommandName.INSTANCE, VisEntityJobPosting.INSTANCE);
+		List<CcpEntityConfigurator> configurators = Arrays.asList(JbEntityBot.INSTANCE, JnEntityBotCommand.INSTANCE, JnEntityBotCommandStep.INSTANCE, JnEntityBotCommandStepEndMessage.INSTANCE, JnEntityBotCommandName.INSTANCE, VisEntityJobPosting.INSTANCE, VisEntityRecruiterSignUpReturn.INSTANCE);
 		for (CcpEntityConfigurator configurator : configurators) {
 			List<CcpBulkItem> records = configurator.getFirstRecordsToInsert();
 			for (CcpBulkItem record : records) {
@@ -180,6 +181,10 @@ public class SaveJobPostingThroughSupportBotTest {
 			VisEntityRecruiterResumes.ENTITY.delete(recruiterKey);
 			CcpJsonRepresentation recipientKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPostingEmailRecipient.Fields.email, recruiterEmail);
 			VisEntityJobPostingEmailRecipient.ENTITY.delete(recipientKey);
+			CcpJsonRepresentation unsubscribedKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiterUnsubscribed.Fields.email, recruiterEmail);
+			VisEntityRecruiterUnsubscribed.ENTITY.delete(unsubscribedKey);
+			CcpJsonRepresentation signUpReturnKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiterSignUpReturn.Fields.email, recruiterEmail);
+			VisEntityRecruiterSignUpReturn.ENTITY.delete(signUpReturnKey);
 		}
 	}
 
@@ -253,6 +258,110 @@ public class SaveJobPostingThroughSupportBotTest {
 
 		this.operatorTypes("/sair");
 		assertFalse("/sair ends the loop", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
+	}
+
+	private static final String NEXT_JOB_POSTING = "\n\nEnvie a próxima vaga ou digite /sair para encerrar.";
+
+	/**
+	 * A text that is only an e-mail is not a job posting (since 2026-12-02): it runs /salvarRh, whose reply comes with the
+	 * question of the next job posting, and the session stays in the step of the text, which takes the next job posting.
+	 */
+	@Test
+	public void aTextThatIsOnlyAnEmailSavesTheRecruiterAndGoesBackToTheJobPostings() {
+		String recruiterEmail = "novo.rh." + this.run + "@empresateste.com.br";
+		this.recruiterEmails.add(recruiterEmail);
+		this.operatorTypes("/salvarVaga");
+
+		String reply = this.operatorTypes("  Novo.RH." + this.run + "@EmpresaTeste.com.br  ");
+
+		assertEquals("O recrutador " + recruiterEmail + " foi cadastrado." + NEXT_JOB_POSTING, reply);
+		CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
+		CcpJsonRepresentation saved = VisEntityRecruiter.ENTITY.getOneById(recruiterKey);
+		assertEquals(VisEntityRecruiter.Sources.support.name(), saved.getAsString(VisEntityRecruiter.Fields.source));
+		assertTrue("the session stays in the step of the text", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
+
+		String text = this.textWithSkills();
+		String nextReply = this.operatorTypes(text);
+		this.savedJobPostings.add(this.keyOf(text));
+		assertTrue(nextReply, nextReply.startsWith("A vaga foi recebida."));
+		assertTrue(VisEntityJobPosting.ENTITY.exists(this.keyOf(text)));
+	}
+
+	/**
+	 * The e-mail of an active recruiter borrows the confirmation of the inactivation of /salvarRh: "Sim" inactivates and
+	 * unsubscribes them, and the command goes back to the job postings.
+	 */
+	@Test
+	public void theEmailOfAnActiveRecruiterAsksTheInactivationAndGoesBackToTheJobPostings() {
+		String recruiterEmail = "ativo.rh." + this.run + "@empresateste.com.br";
+		this.recruiterEmails.add(recruiterEmail);
+		CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
+		CcpJsonRepresentation loginRecruiter = recruiterKey.put(VisEntityRecruiter.Fields.source, VisEntityRecruiter.Sources.login.name());
+		VisEntityRecruiter.ENTITY.save(com.vis.business.recruiter.VisBusinessPrepareRecruiter.INSTANCE.execute(loginRecruiter));
+		this.operatorTypes("/salvarVaga");
+
+		String question = this.operatorTypes(recruiterEmail);
+
+		assertEquals("O e-mail " + recruiterEmail + " é de um recrutador ativo. Deseja inativar este recrutador? Se sim, ele também fica marcado como descadastrado e para de receber o e-mail de currículos.\n\nDigite \"Sim\" ou \"Não\"", question);
+		assertTrue("nothing is written before the answer", VisEntityRecruiter.ENTITY.exists(recruiterKey));
+
+		String notUnderstood = this.operatorTypes("talvez");
+		assertEquals("Não entendi a resposta.\n\nDigite \"Sim\" ou \"Não\"", notUnderstood);
+
+		String reply = this.operatorTypes("Sim");
+
+		assertEquals("O recrutador " + recruiterEmail + " foi inativado e marcado como descadastrado." + NEXT_JOB_POSTING, reply);
+		assertFalse(VisEntityRecruiter.ENTITY.exists(recruiterKey));
+		assertTrue(VisEntityRecruiter.ENTITY.getTwinEntity().exists(recruiterKey));
+		CcpJsonRepresentation unsubscribedKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiterUnsubscribed.Fields.email, recruiterEmail);
+		assertTrue(VisEntityRecruiterUnsubscribed.ENTITY.exists(unsubscribedKey));
+
+		String text = this.textWithSkills();
+		String nextReply = this.operatorTypes(text);
+		this.savedJobPostings.add(this.keyOf(text));
+		assertTrue(nextReply, nextReply.startsWith("A vaga foi recebida."));
+	}
+
+	/**
+	 * The e-mail of an inactive recruiter borrows the confirmation of the reactivation of /salvarRh: "Não" writes nothing,
+	 * and the command goes back to the job postings; another e-mail, "Sim", reactivates.
+	 */
+	@Test
+	public void theEmailOfAnInactiveRecruiterAsksTheReactivationAndGoesBackToTheJobPostings() {
+		String recruiterEmail = "inativo.rh." + this.run + "@empresateste.com.br";
+		this.recruiterEmails.add(recruiterEmail);
+		CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
+		CcpJsonRepresentation loginRecruiter = recruiterKey.put(VisEntityRecruiter.Fields.source, VisEntityRecruiter.Sources.login.name());
+		VisEntityRecruiter.ENTITY.save(com.vis.business.recruiter.VisBusinessPrepareRecruiter.INSTANCE.execute(loginRecruiter));
+		VisEntityRecruiter.ENTITY.delete(recruiterKey);
+		CcpEntity twinEntity = VisEntityRecruiter.ENTITY.getTwinEntity();
+		assertTrue(twinEntity.exists(recruiterKey));
+		this.operatorTypes("/salvarVaga");
+
+		String question = this.operatorTypes(recruiterEmail);
+		assertTrue(question, question.startsWith("O e-mail " + recruiterEmail + " é de um recrutador inativo."));
+
+		String refusal = this.operatorTypes("Não");
+		assertEquals("O recrutador " + recruiterEmail + " continua inativo. Nada foi gravado." + NEXT_JOB_POSTING, refusal);
+		assertTrue(twinEntity.exists(recruiterKey));
+
+		this.operatorTypes(recruiterEmail);
+		String reply = this.operatorTypes("Sim");
+		assertEquals("O recrutador " + recruiterEmail + " estava inativo e foi reativado, agora com a origem support." + NEXT_JOB_POSTING, reply);
+		assertTrue(VisEntityRecruiter.ENTITY.exists(recruiterKey));
+		assertTrue("the session stays in the step of the text", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
+	}
+
+	/** /salvarRh itself is not changed by the borrowing: its conversation still ends the session. */
+	@Test
+	public void saveRecruiterStillEndsTheSession() {
+		String recruiterEmail = "proprio.rh." + this.run + "@empresateste.com.br";
+		this.recruiterEmails.add(recruiterEmail);
+
+		String reply = this.operatorTypes("/salvarRh " + recruiterEmail);
+
+		assertEquals("O recrutador " + recruiterEmail + " foi cadastrado.", reply);
+		assertFalse(JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
 	}
 
 	private CcpJsonRepresentation sessionKey() {
