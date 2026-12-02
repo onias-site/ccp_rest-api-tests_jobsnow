@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 
 import org.junit.Test;
@@ -74,6 +75,26 @@ public class ClientErrorStatusTest {
 			int status = this.client.send(request, BodyHandlers.discarding()).statusCode();
 			assertEquals(path, 404, status);
 		}
+	}
+
+	/**
+	 * The URL scans of the bots, known or not, are answered by {@code CcpUnknownRouteFilter} with 404 and an empty body
+	 * (since 2026-12-02; until then the body was {@code {}}), in both APIs. A path that a route has under another method
+	 * still answers 405.
+	 */
+	@Test
+	public void urlScansOfTheBotsGetAnEmptyBody() throws Exception {
+		for (String api : new String[] {API, "http://localhost:8081/"}) {
+			for (String path : new String[] {"robots.txt", "public/.env", "wp-login.php", ".git/config", "route/" + System.nanoTime()}) {
+				HttpRequest request = HttpRequest.newBuilder(URI.create(api + path)).GET().build();
+				HttpResponse<String> response = this.client.send(request, BodyHandlers.ofString());
+				assertEquals(api + path, 404, response.statusCode());
+				assertEquals(api + path, "", response.body());
+			}
+		}
+		HttpRequest wrongMethod = HttpRequest.newBuilder(URI.create(API + "privacy-policy")).DELETE().build();
+		int status = this.client.send(wrongMethod, BodyHandlers.discarding()).statusCode();
+		assertEquals("a known path under another method", 405, status);
 	}
 
 	@Test
