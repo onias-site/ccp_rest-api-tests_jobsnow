@@ -15,12 +15,18 @@ import com.ccp.decorators.CcpJsonRepresentation;
 
 /**
  * Proves the two public controllers of the vis that take no session: {@code VisRestApiCompany} (the autocomplete of
- * companies) and {@code VisRestApiSkill} (the skills of a free text).
+ * companies) and {@code VisRestApiSkill} (the skills of a free text and, since 2026-12-02, the
+ * comparison of a job posting with the skills of a resume).
  */
 public class VisRestApiCompanyAndSkillTest extends VisRestApiTestTemplate {
 
 	enum JsonFieldNames implements CcpJsonFieldName {
-		companies, text, skill
+		companies, text, skill, resumeSkills, commonSkills, missingSkills,
+		SKILLS_JOB_POSTING_COMPARISON {
+			public String getValue() {
+				return "skills/jobPostingComparison";
+			}
+		}
 	}
 
 	@Test
@@ -61,6 +67,50 @@ public class VisRestApiCompanyAndSkillTest extends VisRestApiTestTemplate {
 	@Test
 	public void theTextIsRequired() {
 		HttpResponse<String> response = this.send(Fields.POST, "skills/fromText", CcpOtherConstants.EMPTY_JSON, "");
+
+		this.assertStatus(422, response);
+	}
+
+	@Test
+	public void theJobPostingIsComparedWithTheSkillsOfTheResume() {
+		// the screen sends the skills of the resume as it keeps them: lower case, some with the suffix 123
+		List<String> resumeSkills = Arrays.asList("java", "sql123", "excel");
+		CcpJsonRepresentation comparison = CcpOtherConstants.EMPTY_JSON
+				.put(JsonFieldNames.text, "Vaga de desenvolvedor: java, sql e kafka")
+				.put(JsonFieldNames.resumeSkills, resumeSkills);
+
+		HttpResponse<String> response = this.send(Fields.POST, JsonFieldNames.SKILLS_JOB_POSTING_COMPARISON.getValue(), comparison, "");
+
+		this.assertStatus(200, response);
+		CcpJsonRepresentation body = this.bodyOf(response);
+		List<String> commonSkills = body.getAsStringList(JsonFieldNames.commonSkills);
+		List<String> missingSkills = body.getAsStringList(JsonFieldNames.missingSkills);
+		assertTrue(body.toString(), commonSkills.contains("JAVA"));
+		assertTrue(body.toString(), commonSkills.contains("SQL"));
+		assertTrue(body.toString(), missingSkills.contains("KAFKA"));
+		assertTrue(body.toString(), false == missingSkills.contains("JAVA"));
+		assertTrue(body.toString(), false == commonSkills.contains("EXCEL"));
+	}
+
+	@Test
+	public void aJobPostingWithoutSkillsHasNothingToCompare() {
+		CcpJsonRepresentation comparison = CcpOtherConstants.EMPTY_JSON
+				.put(JsonFieldNames.text, "")
+				.put(JsonFieldNames.resumeSkills, Arrays.asList("java"));
+
+		HttpResponse<String> response = this.send(Fields.POST, JsonFieldNames.SKILLS_JOB_POSTING_COMPARISON.getValue(), comparison, "");
+
+		this.assertStatus(200, response);
+		CcpJsonRepresentation body = this.bodyOf(response);
+		assertEquals(body.toString(), 0, body.getAsStringList(JsonFieldNames.commonSkills).size());
+		assertEquals(body.toString(), 0, body.getAsStringList(JsonFieldNames.missingSkills).size());
+	}
+
+	@Test
+	public void theComparisonRequiresTheSkillsOfTheResume() {
+		CcpJsonRepresentation comparison = CcpOtherConstants.EMPTY_JSON.put(JsonFieldNames.text, "java");
+
+		HttpResponse<String> response = this.send(Fields.POST, JsonFieldNames.SKILLS_JOB_POSTING_COMPARISON.getValue(), comparison, "");
 
 		this.assertStatus(422, response);
 	}
