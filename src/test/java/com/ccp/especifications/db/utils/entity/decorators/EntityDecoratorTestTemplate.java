@@ -432,9 +432,11 @@ public abstract class EntityDecoratorTestTemplate {
 	 */
 	protected void shouldKeepDisposableCopyUntilDeadline(CcpEntityExpurgableOptions deadline) {
 		CcpEntity entityUnderTest = this.entityUnderTest();
+		// taken before the record is built: an entity that stores its own timestamp (jn_http_api_error_client) has the
+		// moment of the write in the record, set by validRecord, a few milliseconds before the save itself
+		long beforeSave = System.currentTimeMillis();
 		CcpJsonRepresentation record = this.validRecord();
 
-		long beforeSave = System.currentTimeMillis();
 		entityUnderTest.save(record);
 		long afterSave = System.currentTimeMillis();
 
