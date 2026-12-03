@@ -91,6 +91,10 @@ public class ResumesOfThePositionsSendingTest {
 	}
 
 	private CcpJsonRepresentation position(String title, String frequencyType, boolean mustSendInGroups, List<CcpJsonRepresentation> contacts) {
+		return this.position(title, frequencyType, mustSendInGroups, contacts, List.of());
+	}
+
+	private CcpJsonRepresentation position(String title, String frequencyType, boolean mustSendInGroups, List<CcpJsonRepresentation> contacts, List<CcpJsonRepresentation> skills) {
 		CcpJsonRepresentation expiration = new CcpJsonRepresentation("{\"min\":\"" + this.now + "\",\"max\":\"" + daysAhead(this.now, 2) + "\"}");
 		CcpJsonRepresentation sort = new CcpJsonRepresentation("{\"type\":\"asc\",\"field\":[\"clt\"]}");
 		String description = "position used to test the sending of its resumes, with a description long enough to pass the minimum of one hundred characters";
@@ -113,7 +117,8 @@ public class ResumesOfThePositionsSendingTest {
 				.put(VisEntityPosition.Fields.temporallyJobTime, 0)
 				.put(VisEntityPosition.Fields.frequencyType, frequencyType)
 				.put(VisEntityPosition.Fields.mustSendInGroups, mustSendInGroups)
-				.put(VisEntityPosition.Fields.resumesEmail, this.resumesEmail);
+				.put(VisEntityPosition.Fields.resumesEmail, this.resumesEmail)
+				.put(VisEntityPosition.Fields.skill, skills);
 		VisEntityPosition.ENTITY.save(position);
 		this.savedPositions.add(position);
 		return position;
@@ -170,6 +175,38 @@ public class ResumesOfThePositionsSendingTest {
 		assertEquals(RecordingEmailSender.SENT.toString(), 1, this.sentWithSubject("Cv recebido para a vaga " + title));
 		VisEntityResume.ENTITY.save(resume);
 		assertEquals("the next save of the same resume sends nothing", 1, this.sentWithSubject("Cv recebido para a vaga " + title));
+	}
+
+	/**
+	 * The e-mail of the resumes of the position brings the description of the position and, in each row, the optional
+	 * requirements (desired skills) of the position the resume has and has not (since 2026-12-02).
+	 */
+	@Test
+	public void theEmailOfThePositionShowsItsDescriptionAndTheOptionalRequirementsFoundAndNotFound() {
+		String title = "Vaga instantanea opcionais " + this.now;
+		CcpJsonRepresentation php = new CcpJsonRepresentation("{\"skill\":\"PHP\",\"word\":\"PHP\",\"type\":\"shouldSkills\",\"category\":\"shouldSkills\"}");
+		CcpJsonRepresentation cobol = new CcpJsonRepresentation("{\"skill\":\"COBOL\",\"word\":\"COBOL\",\"type\":\"shouldSkills\",\"category\":\"shouldSkills\"}");
+		this.position(title, "instantly", false, anEmailContact(), List.of(php, cobol));
+		refresh("vis_position");
+		this.resume("opcionais");
+		assertEquals(RecordingEmailSender.SENT.toString(), 1, this.sentWithSubject("Cv recebido para a vaga " + title));
+		String message = RecordingEmailSender.MESSAGES.stream().filter(sent -> sent.contains(title)).findFirst().orElse("");
+		assertTrue(message, message.contains("Texto da vaga:"));
+		assertTrue(message, message.contains("position used to test the sending of its resumes"));
+		assertTrue(message, message.contains("Requisitos opcionais encontrados: PHP"));
+		assertTrue(message, message.contains("Requisitos opcionais não encontrados: COBOL"));
+	}
+
+	/** A position with no optional requirement shows no line of them. */
+	@Test
+	public void theEmailOfAPositionWithoutOptionalRequirementsShowsNoLineOfThem() {
+		String title = "Vaga instantanea sem opcionais " + this.now;
+		this.position(title, "instantly", false, anEmailContact());
+		refresh("vis_position");
+		this.resume("semopcionais");
+		String message = RecordingEmailSender.MESSAGES.stream().filter(sent -> sent.contains(title)).findFirst().orElse("");
+		assertTrue(message, message.contains("Texto da vaga:"));
+		assertTrue(message, false == message.contains("Requisitos opcionais"));
 	}
 
 	/** A resume that forbids the company of the recruiter of the position does not go to it (since 2026-11-27). */
