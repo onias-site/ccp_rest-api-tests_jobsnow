@@ -25,7 +25,9 @@ import org.junit.Test;
 
 import com.ccp.constants.CcpOtherConstants;
 import com.ccp.decorators.CcpJsonRepresentation;
+import com.ccp.decorators.CcpFieldName;
 import com.ccp.decorators.CcpTimeDecorator;
+import com.ccp.especifications.db.utils.entity.decorators.engine.CcpEntityMetaData;
 import com.ccp.dependency.injection.CcpDependencyInjection;
 import com.ccp.dependency.injection.CcpInstanceProvider;
 import com.ccp.especifications.db.bulk.CcpBulkEntityOperationType;
@@ -75,6 +77,8 @@ import com.vis.entities.VisEntityRecruiterSignUpReturn;
 import com.vis.entities.VisEntityRecruiterUnsubscribed;
 import com.vis.entities.VisEntityResume;
 import com.vis.entities.VisEntityResumeFilterDescription;
+import com.vis.entities.VisEntityVirtualInsertionDayCounter;
+import com.vis.entities.VisEntityVirtualInsertionMonthCounter;
 import com.vis.entities.VisEntityVirtualJobPostingHour;
 import com.vis.entities.VisEntityVirtualResumeJobPostingWeek;
 import com.vis.entities.VisEntityVirtualSkillJobPostingWeek;
@@ -454,6 +458,80 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertTrue("the recruiters are registered before the refusal", VisEntityRecruiter.ENTITY.exists(recruiterKey));
 		CcpJsonRepresentation recipientKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPostingEmailRecipient.Fields.email, recruiterEmail);
 		assertFalse("no e-mail went, no recipient is recorded", VisEntityJobPostingEmailRecipient.ENTITY.exists(recipientKey));
+	}
+
+	/**
+	 * Since 2026-12-04 the job postings saved are counted by the day and by the month of their saving, in the groups of
+	 * vis_job_posting of the counters by day and by month of insertion; a refused job posting, not written, counts nothing,
+	 * and the delete through the entity subtracts (the weekly purge, by a query, does not).
+	 */
+	@Test
+	public void theJobPostingsSavedAreCountedByTheDayAndTheMonthOfTheSaving() {
+		CcpTimeDecorator now = new CcpTimeDecorator();
+		String today = now.getFormattedDateTime("yyyyMMdd");
+		String thisMonth = today.substring(0, 6);
+		long todayBefore = jobPostingsOfTheDay(today);
+		long thisMonthBefore = jobPostingsOfTheMonth(thisMonth);
+
+		String text = this.textWithSkills();
+		this.operatorTypes("/salvarVaga");
+		this.operatorTypes(text);
+		CcpJsonRepresentation key = this.keyOf(text);
+		this.savedJobPostings.add(key);
+		boolean saved = VisEntityJobPosting.ENTITY.exists(key);
+		assertTrue(saved);
+		long todayAfterTheSaving = jobPostingsOfTheDay(today);
+		long thisMonthAfterTheSaving = jobPostingsOfTheMonth(thisMonth);
+		assertEquals("the job postings saved today", todayBefore + 1, todayAfterTheSaving);
+		assertEquals("the job postings saved this month", thisMonthBefore + 1, thisMonthAfterTheSaving);
+
+		// lorem ipsum: no skill, the job posting is refused and not counted
+		String refusedText = "Lorem ipsum " + this.run + " dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.";
+		this.operatorTypes(refusedText);
+		CcpJsonRepresentation refusedKey = this.keyOf(refusedText);
+		this.savedJobPostings.add(refusedKey);
+		boolean refusedSaved = VisEntityJobPosting.ENTITY.exists(refusedKey);
+		assertFalse(refusedSaved);
+		long todayAfterTheRefusal = jobPostingsOfTheDay(today);
+		long thisMonthAfterTheRefusal = jobPostingsOfTheMonth(thisMonth);
+		assertEquals("a refused job posting is not counted", todayBefore + 1, todayAfterTheRefusal);
+		assertEquals("a refused job posting is not counted", thisMonthBefore + 1, thisMonthAfterTheRefusal);
+
+		VisEntityJobPosting.ENTITY.delete(key);
+		long todayAfterTheDelete = jobPostingsOfTheDay(today);
+		long thisMonthAfterTheDelete = jobPostingsOfTheMonth(thisMonth);
+		assertEquals("the delete through the entity subtracts", todayBefore, todayAfterTheDelete);
+		assertEquals("the delete through the entity subtracts", thisMonthBefore, thisMonthAfterTheDelete);
+	}
+
+	private static long jobPostingsOfTheDay(String day) {
+		CcpJsonRepresentation combination = VisEntityVirtualInsertionDayCounter.getCombination();
+		long count = jobPostingsOf(VisEntityVirtualInsertionDayCounter.ENTITY, combination, day);
+		return count;
+	}
+
+	private static long jobPostingsOfTheMonth(String month) {
+		CcpJsonRepresentation combination = VisEntityVirtualInsertionMonthCounter.getCombination();
+		long count = jobPostingsOf(VisEntityVirtualInsertionMonthCounter.ENTITY, combination, month);
+		return count;
+	}
+
+	/** How many job postings the counter of the group gives to the key (a day or a month). */
+	private static long jobPostingsOf(CcpEntity parentEntity, CcpJsonRepresentation combination, String key) {
+		CcpEntityMetaData parentDetails = parentEntity.getEntityMetaData();
+		CcpEntityMetaData childDetails = VisEntityJobPosting.ENTITY.getEntityMetaData();
+		String parentId = parentEntity.calculateId(combination);
+		CcpJsonRepresentation groupKey = JnGroupers.getGroupKey(parentDetails.entityName, childDetails.entityName, parentId);
+		List<CcpJsonRepresentation> groupKeys = Arrays.asList(groupKey);
+		List<List<String>> childrenOfEachGroup = JnGroupers.getChildrenOfEachGroup(groupKeys);
+		List<String> children = childrenOfEachGroup.get(0);
+		if (children.isEmpty()) {
+			return 0L;
+		}
+		CcpJsonRepresentation counters = new CcpJsonRepresentation(children.get(0));
+		CcpFieldName keyField = new CcpFieldName(key);
+		boolean counted = counters.containsAllFields(keyField);
+		return counted ? counters.getAsLongNumber(keyField) : 0L;
 	}
 
 	/**
