@@ -137,6 +137,9 @@
 			"frequencyType": {
 				"type": "keyword"
 			},
+			"publishingHour": {
+				"type": "integer"
+			},
 			"contact": {
 				"dynamic": "strict",
 				"properties": {

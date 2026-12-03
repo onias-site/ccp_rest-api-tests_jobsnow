@@ -3,6 +3,7 @@ package com.vis.business.recruiter.resumes;
 import com.vis.business.position.VisPositionOfTheRecruiter;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -29,6 +30,7 @@ import com.ccp.implementations.password.mindrot.CcpMindrotPasswordHandler;
 import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.vis.business.position.VisBusinessPublishPositionsInTheGroups;
+import com.vis.business.position.VisBusinessPutPositionPublishingHourDefault;
 import com.vis.business.position.VisBusinessPositionPublishingMessage;
 import com.vis.entities.RecordingEmailSender;
 import com.vis.entities.VisEntityPosition;
@@ -95,7 +97,22 @@ public class ResumesOfThePositionsSendingTest {
 		return this.position(title, frequencyType, mustSendInGroups, contacts, List.of());
 	}
 
+	private CcpJsonRepresentation position(String title, String frequencyType, boolean mustSendInGroups, List<CcpJsonRepresentation> contacts, List<CcpJsonRepresentation> skills, int publishingHour) {
+		CcpJsonRepresentation position = this.positionWithoutSaving(title, frequencyType, mustSendInGroups, contacts, skills)
+				.put(VisEntityPosition.Fields.publishingHour, publishingHour);
+		this.savedPositions.add(position);
+		VisEntityPosition.ENTITY.save(position);
+		return position;
+	}
+
 	private CcpJsonRepresentation position(String title, String frequencyType, boolean mustSendInGroups, List<CcpJsonRepresentation> contacts, List<CcpJsonRepresentation> skills) {
+		CcpJsonRepresentation position = this.positionWithoutSaving(title, frequencyType, mustSendInGroups, contacts, skills);
+		VisEntityPosition.ENTITY.save(position);
+		this.savedPositions.add(position);
+		return position;
+	}
+
+	private CcpJsonRepresentation positionWithoutSaving(String title, String frequencyType, boolean mustSendInGroups, List<CcpJsonRepresentation> contacts, List<CcpJsonRepresentation> skills) {
 		CcpJsonRepresentation expiration = new CcpJsonRepresentation("{\"min\":\"" + this.now + "\",\"max\":\"" + daysAhead(this.now, 2) + "\"}");
 		CcpJsonRepresentation sort = new CcpJsonRepresentation("{\"type\":\"asc\",\"field\":[\"clt\"]}");
 		String description = "position used to test the sending of its resumes, with a description long enough to pass the minimum of one hundred characters";
@@ -120,8 +137,6 @@ public class ResumesOfThePositionsSendingTest {
 				.put(VisEntityPosition.Fields.mustSendInGroups, mustSendInGroups)
 				.put(VisEntityPosition.Fields.resumesEmail, this.resumesEmail)
 				.put(VisEntityPosition.Fields.skill, skills);
-		VisEntityPosition.ENTITY.save(position);
-		this.savedPositions.add(position);
 		return position;
 	}
 
@@ -267,6 +282,57 @@ public class ResumesOfThePositionsSendingTest {
 		assertTrue(cutPiece.substring(lastAmpersand), cutPiece.substring(lastAmpersand).startsWith("&amp;"));
 	}
 
+	private static CcpJsonRepresentation atTheHour(int hour) {
+		return CcpOtherConstants.EMPTY_JSON.put(VisBusinessPublishPositionsInTheGroups.Fields.publishingHour, hour);
+	}
+
+	private CcpJsonRepresentation storedPosition(CcpJsonRepresentation position) {
+		CcpJsonRepresentation key = position.getJsonPiece(VisEntityPosition.Fields.recruiter, VisEntityPosition.Fields.title, VisEntityPosition.Fields.yearMonth);
+		return VisEntityPosition.ENTITY.getOneById(key);
+	}
+
+	private long publishedWithTitle(String title) {
+		return RecordingHtmlMessenger.SENT.stream().filter(sent -> sent.contains(title)).count();
+	}
+
+	/** A position saved without the hour of the publishing in the groups keeps 10, as an integer (since 2026-12-02). */
+	@Test
+	public void aPositionSavedWithoutThePublishingHourIsPublishedAtTen() {
+		CcpJsonRepresentation position = this.position("Vaga sem hora " + this.now, "none", true, anEmailContact());
+		CcpJsonRepresentation stored = this.storedPosition(position);
+		assertEquals(stored.toString(), Integer.valueOf(10), stored.getAsIntegerNumber(VisEntityPosition.Fields.publishingHour));
+		assertEquals(10, VisBusinessPutPositionPublishingHourDefault.getPublishingHour(CcpOtherConstants.EMPTY_JSON));
+	}
+
+	/** The hour of the publishing goes from 0 to 23: the validation of the field refuses any other (since 2026-12-02). */
+	@Test
+	public void theHourOfThePublishingGoesFromZeroToTwentyThree() {
+		for (int hour : new int[] {-1, 24}) {
+			try {
+				this.position("Vaga hora " + hour + " " + this.now, "none", true, anEmailContact(), List.of(), hour);
+				fail("the hour " + hour + " was accepted");
+			} catch (RuntimeException expected) {
+				this.savedPositions.removeIf(saved -> saved.getAsString(VisEntityPosition.Fields.title).startsWith("Vaga hora " + hour));
+			}
+		}
+		CcpJsonRepresentation midnight = this.position("Vaga hora zero " + this.now, "none", true, anEmailContact(), List.of(), 0);
+		CcpJsonRepresentation lastHour = this.position("Vaga hora 23 " + this.now, "none", true, anEmailContact(), List.of(), 23);
+		assertEquals(Integer.valueOf(0), this.storedPosition(midnight).getAsIntegerNumber(VisEntityPosition.Fields.publishingHour));
+		assertEquals(Integer.valueOf(23), this.storedPosition(lastHour).getAsIntegerNumber(VisEntityPosition.Fields.publishingHour));
+	}
+
+	/** The run of each hour publishes only the positions of that hour (since 2026-12-02). */
+	@Test
+	public void theRunOfEachHourPublishesOnlyThePositionsOfThatHour() {
+		String title = "Vaga das 15 " + this.now;
+		this.position(title, "none", true, anEmailContact(), List.of(), 15);
+		refresh("jn_grouper");
+		CcpJsonRepresentation atTen = VisBusinessPublishPositionsInTheGroups.INSTANCE.execute(atTheHour(10));
+		assertEquals(atTen.toString(), 0, this.publishedWithTitle(title));
+		CcpJsonRepresentation atFifteen = VisBusinessPublishPositionsInTheGroups.INSTANCE.execute(atTheHour(15));
+		assertTrue(atFifteen.toString() + RecordingHtmlMessenger.SENT, this.publishedWithTitle(title) > 0);
+	}
+
 	/** A resume that forbids the company of the recruiter of the position does not go to it (since 2026-11-27). */
 	@Test
 	public void aResumeThatForbidsTheCompanyOfThePositionDoesNotGoToIt() {
@@ -329,7 +395,7 @@ public class ResumesOfThePositionsSendingTest {
 		}
 		this.position(title, "none", true, contacts);
 		refresh("jn_grouper");
-		VisBusinessPublishPositionsInTheGroups.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
+		VisBusinessPublishPositionsInTheGroups.INSTANCE.execute(atTheHour(10));
 		List<String> ofThePosition = new ArrayList<>();
 		for (int index = 0; index < RecordingHtmlMessenger.SENT.size(); index++) {
 			String sent = RecordingHtmlMessenger.SENT.get(index);
