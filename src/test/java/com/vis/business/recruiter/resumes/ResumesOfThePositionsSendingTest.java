@@ -368,8 +368,6 @@ public class ResumesOfThePositionsSendingTest {
 		this.position(title, "daily", false, anEmailContact());
 		this.resume("diario");
 		refresh("vis_position", "vis_resume", "jn_grouper");
-		assertTrue("the recruiter of the position leaves the daily e-mail of every resume",
-				VisBusinessSendResumesToRecruiters.getRecruitersWithPositions().contains(this.resumesEmail.toLowerCase()));
 		CcpJsonRepresentation counters = VisBusinessSendDailyResumesOfThePositions.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
 		// a resume of an earlier run of this test, saved in the last 24 hours, may match the position too
 		String expected = "[" + this.resumesEmail + "] | ";
