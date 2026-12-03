@@ -406,7 +406,7 @@ public class ResumesToRecruitersTest {
 		String readerOfTheRow = this.recruiter("regions-row", "gmail.com");
 		this.saveRecruiter(readerOfTheRow);
 		List<CcpJsonRepresentation> onlyThisRow = Arrays.asList(row);
-		VisBusinessSendResumesToRecruiters.sendTheEmail(readerOfTheRow, onlyThisRow, "http://localhost:3000", "https://api.jobsnow.com");
+		VisBusinessSendResumesToRecruiters.sendTheEmail(readerOfTheRow, onlyThisRow, List.of(), "http://localhost:3000", "https://api.jobsnow.com");
 		String message = RecordingResumesEmailSender.LAST_MESSAGE_BY_RECIPIENT.get(readerOfTheRow);
 		assertTrue("the regions beyond the third one are counted by a link: " + message, message.contains("+2 regiões</a>"));
 		assertFalse("the regions beyond the third one are not lines of the e-mail: " + message, message.contains("<p>Porto Alegre – RS</p>"));
@@ -451,7 +451,7 @@ public class ResumesToRecruitersTest {
 		List<CcpJsonRepresentation> list = rowsOfTheProcess.subList(0, resumesOfTheList);
 		String reader = this.recruiter("count-reader", "gmail.com");
 		this.saveRecruiter(reader);
-		VisBusinessSendResumesToRecruiters.sendTheEmail(reader, list, "http://localhost:3000", "https://api.jobsnow.com");
+		VisBusinessSendResumesToRecruiters.sendTheEmail(reader, list, List.of(), "http://localhost:3000", "https://api.jobsnow.com");
 		String message = RecordingResumesEmailSender.LAST_MESSAGE_BY_RECIPIENT.get(reader);
 
 		assertTrue("the subject counts the whole list: " + message.substring(0, 80), message.startsWith(resumesOfTheList + " currículos de "));
@@ -688,7 +688,7 @@ public class ResumesToRecruitersTest {
 		this.saveRecruiter(colleague);
 		CcpJsonRepresentation rowOfTheAllowedJob = rowOf(professionalRows, allowedJob);
 		List<CcpJsonRepresentation> rowsOfThisTest = Arrays.asList(rowOfTheAllowedJob);
-		VisBusinessSendResumesToRecruiters.sendTheEmail(colleague, rowsOfThisTest, "http://localhost:3000", "https://api.jobsnow.com");
+		VisBusinessSendResumesToRecruiters.sendTheEmail(colleague, rowsOfThisTest, List.of(), "http://localhost:3000", "https://api.jobsnow.com");
 		String message = RecordingResumesEmailSender.LAST_MESSAGE_BY_RECIPIENT.get(colleague);
 		assertTrue(message.contains(allowedJob));
 		assertTrue(message.contains("/recrutador/descadastrar?email="));
@@ -1075,7 +1075,7 @@ public class ResumesToRecruitersTest {
 		List<CcpJsonRepresentation> onlyThisRow = Arrays.asList(row);
 		RecordingResumesEmailSender.LAST_MESSAGE_BY_RECIPIENT.remove(recruiter);
 
-		VisBusinessSendResumesToRecruiters.sendTheEmail(recruiter, onlyThisRow, "http://localhost:3000", "https://api.jobsnow.com");
+		VisBusinessSendResumesToRecruiters.sendTheEmail(recruiter, onlyThisRow, List.of(), "http://localhost:3000", "https://api.jobsnow.com");
 
 		assertTrue("sent again on the same day", RecordingResumesEmailSender.LAST_MESSAGE_BY_RECIPIENT.containsKey(recruiter));
 	}
@@ -1603,7 +1603,7 @@ public class ResumesToRecruitersTest {
 		this.saveRecruiter(recruiter);
 		CcpJsonRepresentation row = rowToSend("Você nunca visualizou este currículo");
 
-		VisBusinessSendResumesToRecruiters.sendTheEmail(recruiter, Arrays.asList(row), "http://localhost:3000", "https://api.jobsnow.com");
+		VisBusinessSendResumesToRecruiters.sendTheEmail(recruiter, Arrays.asList(row), List.of(), "http://localhost:3000", "https://api.jobsnow.com");
 
 		CcpJsonRepresentation emailHeaders = RecordingResumesEmailSender.LAST_HEADERS_BY_RECIPIENT.get(recruiter);
 		String token = VisRecruiterLinks.unsubscribe.sign(recruiter);

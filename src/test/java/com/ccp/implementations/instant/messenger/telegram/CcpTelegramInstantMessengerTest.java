@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import org.junit.AfterClass;
 import org.junit.Test;
@@ -13,6 +14,7 @@ import com.ccp.aop.CcpNullParameterException;
 import com.ccp.decorators.CcpJsonFieldName;
 import com.ccp.dependency.injection.CcpDependencyInjection;
 import com.ccp.dependency.injection.CcpInstanceProvider;
+import com.ccp.especifications.http.CcpErrorHttpClient;
 import com.ccp.especifications.http.CcpHttpRequester;
 import com.ccp.especifications.instant.messenger.CcpInstantMessenger;
 import com.ccp.implementations.http.apache.mime.CcpApacheMimeHttp;
@@ -178,5 +180,65 @@ public class CcpTelegramInstantMessengerTest {
 		getMessenger().sendTextMessage(FakeBot.BOT_A, "tok", 1L, 0L, "msg");
 
 		assertFalse(telegram.lastBody, telegram.lastBody.contains("message_thread_id"));
+	}
+
+	// 429: 3 seconds of sleep and at most 3 new attempts, then the client error of the status
+
+	private static TooManyRequestsHttpRequester telegramRefusing(int refusals) {
+		TooManyRequestsHttpRequester telegram = new TooManyRequestsHttpRequester(refusals);
+		CcpInstanceProvider<CcpHttpRequester> provider = () -> telegram;
+		CcpDependencyInjection.loadAllDependencies(provider);
+		return telegram;
+	}
+
+	@Test
+	public void aTextRefusedForTooManyRequestsIsSentAfter3SecondsOfSleep() {
+		TooManyRequestsHttpRequester telegram = telegramRefusing(1);
+		long start = System.currentTimeMillis();
+
+		getMessenger().sendTextMessage(FakeBot.BOT_A, "tok", 1L, 0L, "msg");
+
+		long elapsed = System.currentTimeMillis() - start;
+		assertEquals(2, telegram.calls);
+		assertTrue("slept " + elapsed, elapsed >= 3000);
+	}
+
+	@Test
+	public void aTextRefused3TimesIsSentAtTheLastRetry() {
+		TooManyRequestsHttpRequester telegram = telegramRefusing(3);
+
+		getMessenger().sendTextMessage(FakeBot.BOT_A, "tok", 1L, 0L, "msg");
+
+		assertEquals(4, telegram.calls);
+	}
+
+	@Test
+	public void aTextRefused4TimesGoesOnAsTheClientErrorOfTheStatus() {
+		TooManyRequestsHttpRequester telegram = telegramRefusing(4);
+		try {
+			getMessenger().sendTextMessage(FakeBot.BOT_A, "tok", 1L, 0L, "msg");
+			fail("Telegram never accepted the message");
+		} catch (CcpErrorHttpClient e) {
+			assertEquals(4, telegram.calls);
+			assertEquals(Integer.valueOf(429), e.entity.getAsIntegerNumber(CcpHttpRequester.JsonFieldNames.status));
+		}
+	}
+
+	@Test
+	public void anHtmlTextRefusedForTooManyRequestsIsTriedAgain() {
+		TooManyRequestsHttpRequester telegram = telegramRefusing(1);
+
+		getMessenger().sendHtmlMessage(FakeBot.BOT_A, "tok", 1L, 0L, "<b>msg</b>");
+
+		assertEquals(2, telegram.calls);
+	}
+
+	@Test
+	public void aFileRefusedForTooManyRequestsIsTriedAgain() {
+		TooManyRequestsHttpRequester telegram = telegramRefusing(1);
+
+		getMessenger().sendFile(FakeBot.BOT_A, "tok", 1L, 0L, "file", "cap", new Byte[] { 0 });
+
+		assertEquals(2, telegram.calls);
 	}
 }
