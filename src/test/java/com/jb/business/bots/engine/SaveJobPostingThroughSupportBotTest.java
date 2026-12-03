@@ -70,6 +70,7 @@ import com.vis.business.job.posting.VisBusinessRegisterTheRecruitersOfTheJobPost
 import com.vis.business.job.posting.VisBusinessFindTheSkillsOfTheJobPosting;
 import com.vis.business.skill.VisSkillDictionary;
 import com.vis.business.telegram.VisSkillWordsInMemory;
+import com.vis.business.telegram.VisTelegramContact;
 import com.vis.json.fields.validation.VisJsonCommonsFields;
 import com.jn.entities.JnEntityDisposableRecord;
 import com.vis.entities.VisEntityJobPosting;
@@ -237,16 +238,73 @@ public class SaveJobPostingThroughSupportBotTest {
 	@Test
 	public void theBotAsksForTheTextAndRefusesAShortOne() {
 		String question = this.operatorTypes("/salvarVaga");
-		assertEquals("Digite o texto da vaga, de 100 a 5000 caracteres.", question);
+		assertEquals("Digite o texto da vaga, de 100 a 3400 caracteres, com um meio de contato com o responsável por ela: WhatsApp, link do site para inscrição ou e-mail.", question);
 
 		String refusal = this.operatorTypes("   vaga curta   ");
-		assertEquals("O texto tem 10 caracteres. Digite o texto da vaga com 100 a 5000 caracteres.", refusal);
+		assertEquals("O texto tem 10 caracteres. Digite o texto da vaga com 100 a 3400 caracteres.", refusal);
 
 		// the session goes on in the step of the text: a valid text is accepted after the refusal
 		String text = this.textWithSkills();
 		String reply = this.operatorTypes(text);
 		assertTrue(reply, reply.startsWith("A vaga foi recebida."));
 		this.savedJobPostings.add(this.keyOf(text));
+	}
+
+	/** A text longer than 3,400 characters is refused with its size, and the session stays in the step of the text (since 2026-12-03). */
+	@Test
+	public void theBotRefusesATextLongerThanTheLimit() {
+		this.operatorTypes("/salvarVaga");
+		StringBuilder longText = new StringBuilder(this.textWithSkills());
+		while (longText.length() <= 3400) {
+			longText.append(" Rotina de desenvolvimento com entregas semanais.");
+		}
+		String tooLong = longText.substring(0, 3401);
+
+		String refusal = this.operatorTypes(tooLong);
+
+		assertEquals("O texto tem 3401 caracteres. Digite o texto da vaga com 100 a 3400 caracteres.", refusal);
+		assertFalse("not saved", VisEntityJobPosting.ENTITY.exists(this.keyOf(tooLong)));
+		assertTrue("the session stays in the step of the text", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
+	}
+
+	/**
+	 * A text without a way to contact who is responsible for the job posting (a WhatsApp, a link of the site to apply or an
+	 * e-mail) is not saved: the operator is told why and the session stays in the step of the text (since 2026-12-03).
+	 */
+	@Test
+	public void theBotRefusesATextWithoutContact() {
+		this.operatorTypes("/salvarVaga");
+		String withoutContact = "Vaga " + this.run + " para pessoa desenvolvedora backend com Java, Spring Boot, SQL e Git, "
+				+ "trabalhando com APIs REST, testes automatizados e metodologias ageis como Scrum.";
+
+		String refusal = this.operatorTypes(withoutContact);
+
+		assertEquals("A vaga não foi salva: o texto não tem meio de contato com o responsável por ela. Digite o texto da vaga com um WhatsApp, link do site para inscrição ou e-mail.", refusal);
+		assertFalse("not saved", VisEntityJobPosting.ENTITY.exists(this.keyOf(withoutContact)));
+		assertTrue("the session stays in the step of the text", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
+
+		String text = this.textWithSkills();
+		String reply = this.operatorTypes(text);
+		this.savedJobPostings.add(this.keyOf(text));
+		assertTrue(reply, reply.startsWith("A vaga foi recebida."));
+	}
+
+	/**
+	 * The ways to contact who is responsible for the job posting that /salvarVaga takes: a WhatsApp (its link or a number
+	 * told as WhatsApp), a link of a site or an e-mail; a bare phone number, or only links of Telegram and of the social
+	 * networks, are not one.
+	 */
+	@Test
+	public void theContactOfTheJobPostingIsAWhatsAppALinkOrAnEmail() {
+		assertEquals("11987654321", VisTelegramContact.findEmailLinkOrWhatsApp("Envie seu currículo pelo WhatsApp (11) 98765-4321."));
+		assertEquals("5511987654321", VisTelegramContact.findEmailLinkOrWhatsApp("Contato: +55 11 98765-4321 (whatsapp)"));
+		assertEquals("https://wa.me/5511987654321", VisTelegramContact.findEmailLinkOrWhatsApp("Fale conosco em https://wa.me/5511987654321."));
+		assertEquals("https://empresa.com.br/vagas/123", VisTelegramContact.findEmailLinkOrWhatsApp("Inscreva-se em https://empresa.com.br/vagas/123."));
+		assertEquals("www.empresa.com.br/carreiras", VisTelegramContact.findEmailLinkOrWhatsApp("Inscrições: www.empresa.com.br/carreiras"));
+		assertEquals("rh@empresa.com.br", VisTelegramContact.findEmailLinkOrWhatsApp("Currículos para rh@empresa.com.br"));
+		assertEquals("", VisTelegramContact.findEmailLinkOrWhatsApp("Ligue para (11) 98765-4321."));
+		assertEquals("", VisTelegramContact.findEmailLinkOrWhatsApp("Siga https://t.me/vagas e https://instagram.com/empresa"));
+		assertEquals("11987654321", VisTelegramContact.find("Ligue para (11) 98765-4321."));
 	}
 
 	/**
@@ -1029,7 +1087,7 @@ public class SaveJobPostingThroughSupportBotTest {
 		// the owner has every skill the text asks for (the search requires the largest set some resume has), and the
 		// skills are not the ones of the other texts of the class, whose filters would already have a text
 		String text = "Vaga " + this.run + " para pessoa desenvolvedora com Python, Django, PostgreSQL e Docker, trabalhando com "
-				+ "integracoes e filas, contrato PJ, inicio imediato e trabalho remoto.";
+				+ "integracoes e filas, contrato PJ, inicio imediato e trabalho remoto. WhatsApp (11) 98765-4321.";
 		CcpJsonRepresentation textInput = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, text);
 		CcpJsonRepresentation skillsOfTheText = VisBusinessFindTheSkillsOfTheJobPosting.INSTANCE.execute(textInput);
 		List<String> requestedSkills = skillsOfTheText.getAsStringList(VisBusinessFindTheSkillsOfTheJobPosting.Fields.requestedSkills);
@@ -1089,7 +1147,7 @@ public class SaveJobPostingThroughSupportBotTest {
 	@Test
 	public void aResumeRegisteredAfterTheJobPostingSeesItWhenItHasTheRequiredSkills() {
 		String text = "Vaga " + this.run + " para pessoa desenvolvedora com Python, Django, PostgreSQL e Docker, trabalhando com "
-				+ "integracoes e filas, contrato PJ, inicio imediato e trabalho remoto.";
+				+ "integracoes e filas, contrato PJ, inicio imediato e trabalho remoto. WhatsApp (11) 98765-4321.";
 		CcpJsonRepresentation textInput = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, text);
 		CcpJsonRepresentation skillsOfTheText = VisBusinessFindTheSkillsOfTheJobPosting.INSTANCE.execute(textInput);
 		List<String> requestedSkills = skillsOfTheText.getAsStringList(VisBusinessFindTheSkillsOfTheJobPosting.Fields.requestedSkills);
@@ -1329,10 +1387,13 @@ public class SaveJobPostingThroughSupportBotTest {
 		this.savedResumes.add(CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, email));
 	}
 
-	/** A text of this run with skills of the dictionary, from 100 to 5,000 characters. */
+	/**
+	 * A text of this run with skills of the dictionary, from 100 to 3,400 characters, with the WhatsApp of who is
+	 * responsible for it (the contact /salvarVaga requires since 2026-12-03).
+	 */
 	private String textWithSkills() {
 		return "Vaga " + this.run + " para pessoa desenvolvedora backend com Java, Spring Boot, SQL e Git, "
-				+ "trabalhando com APIs REST, testes automatizados e metodologias ageis como Scrum.";
+				+ "trabalhando com APIs REST, testes automatizados e metodologias ageis como Scrum. WhatsApp (11) 98765-4321.";
 	}
 
 	/**
@@ -1341,7 +1402,7 @@ public class SaveJobPostingThroughSupportBotTest {
 	 */
 	private String textWithOtherSkills() {
 		return "Segunda vaga " + this.run + " para pessoa desenvolvedora backend com Java e SQL, "
-				+ "trabalhando em equipe com foco em qualidade e entregas continuas, contrato PJ.";
+				+ "trabalhando em equipe com foco em qualidade e entregas continuas, contrato PJ. WhatsApp (11) 98765-4321.";
 	}
 
 	private CcpJsonRepresentation keyOf(String text) {
