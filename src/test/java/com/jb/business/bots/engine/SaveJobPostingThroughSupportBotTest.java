@@ -65,7 +65,8 @@ import com.vis.business.job.posting.VisBusinessJobPostingsOfTheResume;
 import com.vis.business.job.posting.VisBusinessSaveTheResumeFilterOfTheJobPosting;
 import com.vis.business.resume.filter.VisBusinessCountTheResumesOfTheFilter;
 import com.vis.business.job.posting.VisBusinessJobPostingPublishingMessage;
-import com.vis.business.job.posting.VisBusinessPublishJobPostingsOfTheHour;
+import com.vis.business.job.posting.VisBusinessPublishJobPostingsOfTheMinute;
+import com.vis.business.job.posting.VisBusinessChooseThePublishingMinuteOfTheJobPosting;
 import com.vis.business.job.posting.VisBusinessRegisterTheRecruitersOfTheJobPosting;
 import com.vis.business.job.posting.VisBusinessFindTheSkillsOfTheJobPosting;
 import com.vis.business.skill.VisSkillDictionary;
@@ -83,10 +84,9 @@ import com.vis.entities.VisEntityResume;
 import com.vis.entities.VisEntityResumeFilterDescription;
 import com.vis.entities.VisEntityVirtualInsertionDayCounter;
 import com.vis.entities.VisEntityVirtualInsertionMonthCounter;
-import com.vis.entities.VisEntityVirtualJobPostingHour;
 import com.vis.entities.VisEntityVirtualResumeJobPostingWeek;
 import com.vis.entities.VisEntityVirtualSkillJobPostingWeek;
-import com.vis.json.transformers.VisJobPostingHourCombinations;
+import com.vis.json.transformers.VisJobPostingMinuteCombinations;
 import com.vis.json.transformers.VisJobPostingResumeWeekCombinations;
 import com.vis.json.transformers.VisJobPostingSkillWeekCombinations;
 import com.vis.json.transformers.VisJsonTransformerJobPostingId;
@@ -442,10 +442,11 @@ public class SaveJobPostingThroughSupportBotTest {
 
 	/**
 	 * A valid text is saved with the count and the averages of the search of its resumes, the link of the screen with the
-	 * filters and the text shared under curriculos@onias.site, and is the child of the group of its day and hour.
+	 * filters and the text shared under curriculos@onias.site, and is the child of the group of the minute of its
+	 * publishing, at least 10 minutes after the saving (since 2026-12-03; of an hour until then).
 	 */
 	@Test
-	public void theTextIsSavedWithItsResumesAndInTheGroupOfItsHour() {
+	public void theTextIsSavedWithItsResumesAndInTheGroupOfItsMinute() {
 		String text = this.textWithSkills();
 		this.operatorTypes("/saveJobPosting");
 		String reply = this.operatorTypes("  " + text + "  ");
@@ -472,22 +473,13 @@ public class SaveJobPostingThroughSupportBotTest {
 		CcpJsonRepresentation sharedText = VisEntityResumeFilterDescription.ENTITY.getOneById(descriptionKey);
 		assertEquals(text, sharedText.getAsString(VisEntityResumeFilterDescription.Fields.description));
 
-		// the child of the group of the day and of an hour still to come of the saving: the text and the id
+		// the child of the group of the minute of the publishing, at least 10 minutes after the saving: the text and the id
 		Long timestamp = saved.getAsLongNumber(JnJsonCommonsFields.timestamp);
-		CcpTimeDecorator savingTime = new CcpTimeDecorator(timestamp);
-		int hourOfTheSaving = Integer.parseInt(savingTime.getFormattedDateTime("HH"));
-		// saved at 23h, the group is the midnight of the next day (since 2026-11-27)
-		boolean lastHour = hourOfTheSaving == 23;
-		CcpTimeDecorator dayOfTheGroup = lastHour ? new CcpTimeDecorator(timestamp + 3_600_000L) : savingTime;
-		String day = dayOfTheGroup.getFormattedDateTime("yyyyMMdd");
-		int expectedHour = lastHour ? 0 : hourOfTheSaving + 1 + (int) (timestamp % (23 - hourOfTheSaving));
-		CcpJsonRepresentation groupOfTheHour = CcpOtherConstants.EMPTY_JSON
-				.put(VisEntityVirtualJobPostingHour.Fields.day, day)
-				.put(VisEntityVirtualJobPostingHour.Fields.hour, expectedHour);
-		String parentId = VisEntityVirtualJobPostingHour.ENTITY.calculateId(groupOfTheHour);
-		String parentName = VisEntityVirtualJobPostingHour.ENTITY.getEntityMetaData().entityName;
-		String childName = VisEntityJobPosting.ENTITY.getEntityMetaData().entityName;
-		List<String> children = JnGroupers.getChildren(false, parentName, childName, parentId);
+		long publishing = this.publishingMomentOf(saved);
+		long startOfTheMinuteOfTheSaving = timestamp - timestamp % 60_000L;
+		assertTrue("10 minutes ahead at least", publishing >= startOfTheMinuteOfTheSaving + 10 * 60_000L);
+		assertTrue("less than a day ahead", publishing < startOfTheMinuteOfTheSaving + 1440 * 60_000L);
+		List<String> children = this.childrenOfTheMinute(publishing);
 		String recordId = VisEntityJobPosting.ENTITY.calculateId(saved);
 		boolean found = false;
 		for (String childText : children) {
@@ -498,7 +490,7 @@ public class SaveJobPostingThroughSupportBotTest {
 				found = true;
 			}
 		}
-		assertTrue("the job posting is not a child of the group of its hour", found);
+		assertTrue("the job posting is not a child of the group of its minute", found);
 	}
 
 	/**
@@ -706,36 +698,104 @@ public class SaveJobPostingThroughSupportBotTest {
 	}
 
 	/**
-	 * The hour of the group is one of the hours still to come in the day of the saving, from the next hour to 23: the
-	 * milliseconds of 19h give 20 to 23, of 16h 17 to 23, all of them reached; at 23h the group is 23. The day is always
-	 * the day of the saving.
+	 * The minute of the publishing (since 2026-12-03): {@code M} the minute of the day of the saving, the minute is
+	 * {@code M + max(|timestamp % 1440 - M|, 10)}, always at least 10 minutes ahead; past 23:59, one of the first 10
+	 * minutes of the next day, {@code (M + distance - 1440) % 10}, still at least 10 minutes after the saving (saved at
+	 * 23:58, 00:08 or 00:09). The example of the request: saved at 13:13, {@code M = 793}. The groups of 2026-11-26 and 27
+	 * are empty, none of them full.
 	 */
 	@Test
-	public void theHourOfTheGroupIsAnHourStillToComeInTheDay() {
-		this.assertTheHoursOfTheGroups(19, Arrays.asList(20, 21, 22, 23));
-		this.assertTheHoursOfTheGroups(16, Arrays.asList(17, 18, 19, 20, 21, 22, 23));
-		this.assertTheHoursOfTheGroups(22, Arrays.asList(23));
-		// saved at 23h the job of the hour has already run: the hour 0 of the next day (2026-11-27)
-		this.assertTheHoursOfTheGroups(23, "20261127", Arrays.asList(0));
-		this.assertTheHoursOfTheGroups(0, Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23));
-	}
-
-	private void assertTheHoursOfTheGroups(int hourOfTheSaving, List<Integer> expectedHours) {
-		this.assertTheHoursOfTheGroups(hourOfTheSaving, "20261126", expectedHours);
-	}
-
-	private void assertTheHoursOfTheGroups(int hourOfTheSaving, String expectedDay, List<Integer> expectedHours) {
-		ZonedDateTime saving = ZonedDateTime.of(2026, 11, 26, hourOfTheSaving, 0, 0, 0, ZoneId.of("America/Sao_Paulo"));
-		long start = saving.toInstant().toEpochMilli();
-		Set<Integer> hours = new TreeSet<>();
-		for (long millisecond = start; millisecond < start + 100; millisecond++) {
-			CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON.put(JnJsonCommonsFields.timestamp, millisecond);
-			List<CcpJsonRepresentation> groups = VisJobPostingHourCombinations.INSTANCE.apply(jobPosting);
-			CcpJsonRepresentation group = groups.get(0);
-			assertEquals(expectedDay, group.getAsString(VisEntityVirtualJobPostingHour.Fields.day));
-			hours.add(group.getAsIntegerNumber(VisEntityVirtualJobPostingHour.Fields.hour));
+	public void theMinuteOfThePublishingIsDrawnAtLeastTenMinutesAhead() {
+		ZoneId saoPaulo = ZoneId.of("America/Sao_Paulo");
+		Set<Long> distances = new TreeSet<>();
+		Set<Integer> minutesOfTheNextDay = new TreeSet<>();
+		int[][] savings = {{13, 13}, {0, 0}, {9, 40}, {20, 0}, {23, 30}, {23, 55}, {23, 58}, {23, 59}};
+		for (int[] saving : savings) {
+			ZonedDateTime savingTime = ZonedDateTime.of(2026, 11, 26, saving[0], saving[1], 0, 0, saoPaulo);
+			long start = savingTime.toInstant().toEpochMilli();
+			int minuteOfTheSaving = saving[0] * 60 + saving[1];
+			long startOfTheNextDay = start + (1440 - minuteOfTheSaving) * 60_000L;
+			for (long timestamp = start; timestamp < start + 60_000L; timestamp += 997) {
+				long distance = Math.max(Math.abs(timestamp % 1440 - minuteOfTheSaving), 10);
+				long target = minuteOfTheSaving + distance;
+				long earliest = Math.max(0, minuteOfTheSaving + 10 - 1440);
+				long expected = target < 1440 ? start + distance * 60_000L : startOfTheNextDay + (earliest + (target - 1440) % (10 - earliest)) * 60_000L;
+				CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.timestamp, timestamp);
+				CcpJsonRepresentation withTheMinute = VisBusinessChooseThePublishingMinuteOfTheJobPosting.INSTANCE.execute(jobPosting);
+				long publishing = this.publishingMomentOf(withTheMinute);
+				String when = "saved at " + saving[0] + ":" + saving[1] + ", millisecond " + timestamp;
+				assertEquals(when, expected, publishing);
+				assertTrue(when + ": 10 minutes ahead at least", publishing >= start + 10 * 60_000L);
+				boolean nextDay = publishing >= startOfTheNextDay;
+				int minute = withTheMinute.getAsIntegerNumber(VisEntityJobPosting.Fields.publishingMinute);
+				if (nextDay) {
+					assertEquals(when, "20261127", withTheMinute.getAsString(VisEntityJobPosting.Fields.publishingDay));
+					assertTrue(when + ": one of the first 10 minutes of the next day, not " + minute, minute < 10);
+					minutesOfTheNextDay.add(minute);
+					continue;
+				}
+				assertEquals(when, "20261126", withTheMinute.getAsString(VisEntityJobPosting.Fields.publishingDay));
+				assertEquals(when, target, minute);
+				distances.add(distance);
+			}
 		}
-		assertEquals("saved at " + hourOfTheSaving + "h", expectedHours, new ArrayList<>(hours));
+		assertTrue("the minutes are drawn, not fixed: " + distances, distances.size() > 10);
+		assertTrue("the first minutes of the next day are drawn too: " + minutesOfTheNextDay, minutesOfTheNextDay.size() > 2);
+	}
+
+	/**
+	 * A minute holds at most 10 job postings (since 2026-12-03): with its group full, the job posting goes to the next
+	 * minute, and with the next one full too, to the one after it.
+	 */
+	@Test
+	public void aFullMinutePassesTheJobPostingToTheNextOne() {
+		long timestamp = ZonedDateTime.of(2026, 11, 26, 13, 13, 0, 0, ZoneId.of("America/Sao_Paulo")).toInstant().toEpochMilli() + this.run % 60_000L;
+		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.timestamp, timestamp);
+		long drawn = this.publishingMomentOf(VisBusinessChooseThePublishingMinuteOfTheJobPosting.INSTANCE.execute(jobPosting));
+		this.fillTheMinute(drawn, 10);
+		this.fillTheMinute(drawn + 60_000L, 10);
+		this.fillTheMinute(drawn + 120_000L, 9);
+		try {
+			ElasticsearchLocal.refresh("jn_grouper");
+			long chosen = this.publishingMomentOf(VisBusinessChooseThePublishingMinuteOfTheJobPosting.INSTANCE.execute(jobPosting));
+			assertEquals("two full minutes, the third has room", drawn + 120_000L, chosen);
+		} finally {
+			this.emptyTheMinute(drawn);
+			this.emptyTheMinute(drawn + 60_000L);
+			this.emptyTheMinute(drawn + 120_000L);
+		}
+	}
+
+	/** Puts children of this run in the group of a minute, as if job postings had taken it. */
+	private void fillTheMinute(long minute, int howMany) {
+		List<String> children = new ArrayList<>();
+		for (int child = 0; child < howMany; child++) {
+			children.add("{\"id\":\"full-" + this.run + "-" + child + "\"}");
+		}
+		String parentId = VisJobPostingMinuteCombinations.getParentIdOfTheMinute(minute);
+		CcpJsonRepresentation parentJson = VisJobPostingMinuteCombinations.getGroupOfTheMinute(minute);
+		JnGroupers.addChildren(JnGroupers.getGrouper(false), "vis_virtual_job_posting_minute", "vis_job_posting", java.util.Map.of(parentId, children), java.util.Map.of(parentId, parentJson));
+	}
+
+	/** Takes out of the group of a minute every child it has. */
+	private void emptyTheMinute(long minute) {
+		String parentId = VisJobPostingMinuteCombinations.getParentIdOfTheMinute(minute);
+		List<String> children = JnGroupers.getChildren(false, "vis_virtual_job_posting_minute", "vis_job_posting", parentId);
+		JnGroupers.removeChildren(JnGroupers.getGrouper(false), "vis_virtual_job_posting_minute", "vis_job_posting", java.util.Map.of(parentId, children));
+	}
+
+	/** The first millisecond of the minute of the publishing of a job posting. */
+	private long publishingMomentOf(CcpJsonRepresentation jobPosting) {
+		String day = jobPosting.getAsString(VisEntityJobPosting.Fields.publishingDay);
+		int minute = jobPosting.getAsIntegerNumber(VisEntityJobPosting.Fields.publishingMinute);
+		ZonedDateTime startOfTheDay = ZonedDateTime.of(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(4, 6)), Integer.parseInt(day.substring(6, 8)), 0, 0, 0, 0, ZoneId.of("America/Sao_Paulo"));
+		return startOfTheDay.toInstant().toEpochMilli() + minute * 60_000L;
+	}
+
+	/** The children of the group of the minute of a moment. */
+	private List<String> childrenOfTheMinute(long minute) {
+		String parentId = VisJobPostingMinuteCombinations.getParentIdOfTheMinute(minute);
+		return JnGroupers.getChildren(false, "vis_virtual_job_posting_minute", "vis_job_posting", parentId);
 	}
 
 	/**
@@ -805,24 +865,21 @@ public class SaveJobPostingThroughSupportBotTest {
 	}
 
 	/**
-	 * The hourly process publishes the job postings of the group of the current hour in every group of technology (the
-	 * chats of resumeType 1, each once) with the user bot. The job posting is saved in the previous hour with a
-	 * millisecond whose group is the current hour; at midnight there is no previous hour of the day and the test is
-	 * skipped.
+	 * The process of every minute publishes the job postings of the group of the current minute in every group of
+	 * technology (the chats of resumeType 1, each once) with the user bot, and takes them out of the group: the next run
+	 * does not publish them again (since 2026-12-03; hour by hour until then).
 	 */
 	@Test
-	public void theJobPostingsOfTheHourArePublishedInTheGroupsOfTechnology() {
-		int hour = ZonedDateTime.now(ZoneId.of("America/Sao_Paulo")).getHour();
+	public void theJobPostingsOfTheMinuteArePublishedInTheGroupsOfTechnologyOnlyOnce() {
 		String text = this.textWithSkills();
-		this.saveInTheGroupOfTheCurrentHour(text);
+		this.saveInTheGroupOfAMinute(text, 0);
 
 		TELEGRAM.sentMessages.clear();
-		CcpJsonRepresentation result = VisBusinessPublishJobPostingsOfTheHour.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
+		CcpJsonRepresentation result = VisBusinessPublishJobPostingsOfTheMinute.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
 		System.out.println("PUBLISHING: " + result);
-		assertEquals(hour, result.getAsIntegerNumber(VisBusinessPublishJobPostingsOfTheHour.Fields.hour).intValue());
-		int groups = result.getAsIntegerNumber(VisBusinessPublishJobPostingsOfTheHour.Fields.groups);
+		int groups = result.getAsIntegerNumber(VisBusinessPublishJobPostingsOfTheMinute.Fields.groups);
 		assertTrue("no group of technology in the local database", groups > 0);
-		assertEquals(0, result.getAsIntegerNumber(VisBusinessPublishJobPostingsOfTheHour.Fields.failures).intValue());
+		assertEquals(0, result.getAsIntegerNumber(VisBusinessPublishJobPostingsOfTheMinute.Fields.failures).intValue());
 
 		Set<Long> chatsOfThisJobPosting = new TreeSet<>();
 		List<CcpJsonRepresentation> sent = new ArrayList<>(TELEGRAM.sentMessages);
@@ -838,51 +895,71 @@ public class SaveJobPostingThroughSupportBotTest {
 			assertTrue("a group got the job posting twice", firstTime);
 		}
 		assertEquals("every group of technology gets the job posting once", groups, chatsOfThisJobPosting.size());
+
+		// the messages kept in the queue while the consumers were down come one after another: nothing is published again
+		ElasticsearchLocal.refresh("jn_grouper");
+		TELEGRAM.sentMessages.clear();
+		CcpJsonRepresentation again = VisBusinessPublishJobPostingsOfTheMinute.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
+		assertEquals(0, again.getAsIntegerNumber(VisBusinessPublishJobPostingsOfTheMinute.Fields.children).intValue());
+		for (CcpJsonRepresentation message : TELEGRAM.sentMessages) {
+			assertFalse("published twice", message.getAsString(JnJsonCommonsFields.message).contains(text));
+		}
 	}
 
 	/**
-	 * Saves the job posting in the previous hour, with a millisecond whose group is the current hour; at midnight there is
-	 * no previous hour of the day and the test is skipped.
+	 * A job posting is saved, and its child moves from the group of the minute drawn to the group of a minute some minutes
+	 * before the current one (0, the current one).
 	 * @param text the text of the job posting
+	 * @param minutesBefore how many minutes before the current one
 	 * @return the record saved, with its id
 	 */
-	private CcpJsonRepresentation saveInTheGroupOfTheCurrentHour(String text) {
-		ZoneId saoPaulo = ZoneId.of("America/Sao_Paulo");
-		ZonedDateTime now = ZonedDateTime.now(saoPaulo);
-		int hour = now.getHour();
-		Assume.assumeTrue("no previous hour at midnight", hour > 0);
-		long startOfThePreviousHour = now.withHour(hour - 1).withMinute(0).withSecond(0).withNano(0).toInstant().toEpochMilli();
-		// saved at hour - 1, the group is hour - 1 + 1 + millisecond % (24 - hour): the current hour when the remainder is 0
-		long hoursStillToCome = 24 - hour;
-		long timestamp = startOfThePreviousHour + (hoursStillToCome - startOfThePreviousHour % hoursStillToCome) % hoursStillToCome;
+	private CcpJsonRepresentation saveInTheGroupOfAMinute(String text, int minutesBefore) {
+		long now = System.currentTimeMillis();
 		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityJobPosting.Fields.description, text)
-				.put(VisEntityJobPosting.Fields.timestamp, timestamp);
+				.put(VisEntityJobPosting.Fields.timestamp, now);
 		CcpJsonRepresentation withTheId = VisEntityJobPosting.ENTITY.getJsonWithHandledPrimaryKey(jobPosting);
 		VisEntityJobPosting.ENTITY.save(withTheId);
 		this.savedJobPostings.add(this.keyOf(text));
+		ElasticsearchLocal.refresh("jn_grouper");
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(text));
+		long drawn = this.publishingMomentOf(saved);
+		String recordId = VisEntityJobPosting.ENTITY.calculateId(saved);
+		String child = null;
+		for (String childText : this.childrenOfTheMinute(drawn)) {
+			if (recordId.equals(new CcpJsonRepresentation(childText).getAsString(JnJsonCommonsFields.id))) {
+				child = childText;
+			}
+		}
+		assertTrue("the job posting is in the group of the minute drawn", child != null);
+		String drawnParentId = VisJobPostingMinuteCombinations.getParentIdOfTheMinute(drawn);
+		JnGroupers.removeChildren(JnGroupers.getGrouper(false), "vis_virtual_job_posting_minute", "vis_job_posting", java.util.Map.of(drawnParentId, List.of(child)));
+		long minute = now - minutesBefore * 60_000L;
+		String parentId = VisJobPostingMinuteCombinations.getParentIdOfTheMinute(minute);
+		CcpJsonRepresentation parentJson = VisJobPostingMinuteCombinations.getGroupOfTheMinute(minute);
+		JnGroupers.addChildren(JnGroupers.getGrouper(false), "vis_virtual_job_posting_minute", "vis_job_posting", java.util.Map.of(parentId, List.of(child)), java.util.Map.of(parentId, parentJson));
 		ElasticsearchLocal.refresh("jn_grouper");
 		return withTheId;
 	}
 
 	/**
-	 * A job posting of the group of the hour that is not in the index is not published (since 2026-12-03): on 2026-12-02,
+	 * A job posting of the group of the minute that is not in the index is not published (since 2026-12-03): on 2026-12-02,
 	 * after the records became weekly, the process calculated the id of the records saved as daily with the period of the
 	 * week, did not find them, and sent each one as a message without the text. The record is read by the id kept in the
 	 * child of the group, the id it was saved with.
 	 */
 	@Test
-	public void aJobPostingOfTheHourNotFoundIsNotPublishedWithoutItsText() {
+	public void aJobPostingOfTheMinuteNotFoundIsNotPublishedWithoutItsText() {
 		String foundText = this.textWithSkills();
-		this.saveInTheGroupOfTheCurrentHour(foundText);
+		this.saveInTheGroupOfAMinute(foundText, 0);
 		String missingText = this.textWithOtherSkills();
-		CcpJsonRepresentation missing = this.saveInTheGroupOfTheCurrentHour(missingText);
+		CcpJsonRepresentation missing = this.saveInTheGroupOfAMinute(missingText, 0);
 		String missingId = VisEntityJobPosting.ENTITY.calculateId(missing);
 		ElasticsearchLocal.delete("vis_job_posting", missingId);
 		ElasticsearchLocal.refresh("vis_job_posting");
 
 		TELEGRAM.sentMessages.clear();
-		CcpJsonRepresentation result = VisBusinessPublishJobPostingsOfTheHour.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
+		CcpJsonRepresentation result = VisBusinessPublishJobPostingsOfTheMinute.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
 		System.out.println("PUBLISHING: " + result);
 		List<CcpJsonRepresentation> sent = new ArrayList<>(TELEGRAM.sentMessages);
 		boolean foundPublished = false;
@@ -897,39 +974,24 @@ public class SaveJobPostingThroughSupportBotTest {
 	}
 
 	/**
-	 * The input may name the day and the hour of a group already past (since 2026-12-03): its job postings are published
-	 * again, as the ones sent without the text on 2026-12-02 were.
+	 * A minute whose run did not happen (the consumers restarting) is published by the next run: each run reads the
+	 * groups of the 60 minutes before the current one too (since 2026-12-03).
 	 */
 	@Test
-	public void theGroupOfAPastHourIsPublishedWhenTheInputNamesIt() {
-		long yesterday = System.currentTimeMillis() - 86_400_000L;
+	public void aMinuteMissedIsPublishedByTheNextRun() {
 		// skills of its own: a text whose filters another test of the run already saved is refused
 		String text = "Terceira vaga " + this.run + " para pessoa desenvolvedora com Python, Django e PostgreSQL, "
-				+ "trabalhando com APIs, Docker e boas praticas de engenharia de software, contrato CLT.";
-		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
-				.put(VisEntityJobPosting.Fields.description, text)
-				.put(VisEntityJobPosting.Fields.timestamp, yesterday);
-		CcpJsonRepresentation withTheId = VisEntityJobPosting.ENTITY.getJsonWithHandledPrimaryKey(jobPosting);
-		VisEntityJobPosting.ENTITY.save(withTheId);
-		this.savedJobPostings.add(this.keyOf(text));
-		ElasticsearchLocal.refresh("jn_grouper");
-		CcpJsonRepresentation group = VisJobPostingHourCombinations.INSTANCE.apply(withTheId).get(0);
-		String day = group.getAsString(VisEntityVirtualJobPostingHour.Fields.day);
-		int hour = group.getAsIntegerNumber(VisEntityVirtualJobPostingHour.Fields.hour);
+				+ "trabalhando com APIs, Docker e boas praticas de engenharia de software, contrato CLT. WhatsApp (11) 98765-4321.";
+		this.saveInTheGroupOfAMinute(text, 5);
 
 		TELEGRAM.sentMessages.clear();
-		CcpJsonRepresentation input = CcpOtherConstants.EMPTY_JSON
-				.put(VisBusinessPublishJobPostingsOfTheHour.Fields.day, day)
-				.put(VisBusinessPublishJobPostingsOfTheHour.Fields.hour, hour);
-		CcpJsonRepresentation result = VisBusinessPublishJobPostingsOfTheHour.INSTANCE.execute(input);
+		CcpJsonRepresentation result = VisBusinessPublishJobPostingsOfTheMinute.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
 		System.out.println("PUBLISHING: " + result);
-		assertEquals(day, result.getAsString(VisBusinessPublishJobPostingsOfTheHour.Fields.day));
-		assertEquals(hour, result.getAsIntegerNumber(VisBusinessPublishJobPostingsOfTheHour.Fields.hour).intValue());
 		boolean published = false;
 		for (CcpJsonRepresentation message : TELEGRAM.sentMessages) {
 			published |= message.getAsString(JnJsonCommonsFields.message).contains(text);
 		}
-		assertTrue("the job posting of the past hour is published", published);
+		assertTrue("the job posting of the minute missed is published", published);
 	}
 
 	/**
