@@ -408,9 +408,12 @@ public class SaveJobPostingThroughSupportBotTest {
 		// the child of the group of the day and of an hour still to come of the saving: the text and the id
 		Long timestamp = saved.getAsLongNumber(JnJsonCommonsFields.timestamp);
 		CcpTimeDecorator savingTime = new CcpTimeDecorator(timestamp);
-		String day = savingTime.getFormattedDateTime("yyyyMMdd");
 		int hourOfTheSaving = Integer.parseInt(savingTime.getFormattedDateTime("HH"));
-		int expectedHour = hourOfTheSaving == 23 ? 23 : hourOfTheSaving + 1 + (int) (timestamp % (23 - hourOfTheSaving));
+		// saved at 23h, the group is the midnight of the next day (since 2026-11-27)
+		boolean lastHour = hourOfTheSaving == 23;
+		CcpTimeDecorator dayOfTheGroup = lastHour ? new CcpTimeDecorator(timestamp + 3_600_000L) : savingTime;
+		String day = dayOfTheGroup.getFormattedDateTime("yyyyMMdd");
+		int expectedHour = lastHour ? 0 : hourOfTheSaving + 1 + (int) (timestamp % (23 - hourOfTheSaving));
 		CcpJsonRepresentation groupOfTheHour = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityVirtualJobPostingHour.Fields.day, day)
 				.put(VisEntityVirtualJobPostingHour.Fields.hour, expectedHour);
@@ -624,22 +627,9 @@ public class SaveJobPostingThroughSupportBotTest {
 	 */
 	@Test
 	public void theJobPostingsOfTheHourArePublishedInTheGroupsOfTechnology() {
-		ZoneId saoPaulo = ZoneId.of("America/Sao_Paulo");
-		ZonedDateTime now = ZonedDateTime.now(saoPaulo);
-		int hour = now.getHour();
-		Assume.assumeTrue("no previous hour at midnight", hour > 0);
-		long startOfThePreviousHour = now.withHour(hour - 1).withMinute(0).withSecond(0).withNano(0).toInstant().toEpochMilli();
-		// saved at hour - 1, the group is hour - 1 + 1 + millisecond % (24 - hour): the current hour when the remainder is 0
-		long hoursStillToCome = 24 - hour;
-		long timestamp = startOfThePreviousHour + (hoursStillToCome - startOfThePreviousHour % hoursStillToCome) % hoursStillToCome;
+		int hour = ZonedDateTime.now(ZoneId.of("America/Sao_Paulo")).getHour();
 		String text = this.textWithSkills();
-		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
-				.put(VisEntityJobPosting.Fields.description, text)
-				.put(VisEntityJobPosting.Fields.timestamp, timestamp);
-		CcpJsonRepresentation withTheId = VisEntityJobPosting.ENTITY.getJsonWithHandledPrimaryKey(jobPosting);
-		VisEntityJobPosting.ENTITY.save(withTheId);
-		this.savedJobPostings.add(this.keyOf(text));
-		ElasticsearchLocal.refresh("jn_grouper");
+		this.saveInTheGroupOfTheCurrentHour(text);
 
 		TELEGRAM.sentMessages.clear();
 		CcpJsonRepresentation result = VisBusinessPublishJobPostingsOfTheHour.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
@@ -663,6 +653,62 @@ public class SaveJobPostingThroughSupportBotTest {
 			assertTrue("a group got the job posting twice", firstTime);
 		}
 		assertEquals("every group of technology gets the job posting once", groups, chatsOfThisJobPosting.size());
+	}
+
+	/**
+	 * Saves the job posting in the previous hour, with a millisecond whose group is the current hour; at midnight there is
+	 * no previous hour of the day and the test is skipped.
+	 * @param text the text of the job posting
+	 * @return the record saved, with its id
+	 */
+	private CcpJsonRepresentation saveInTheGroupOfTheCurrentHour(String text) {
+		ZoneId saoPaulo = ZoneId.of("America/Sao_Paulo");
+		ZonedDateTime now = ZonedDateTime.now(saoPaulo);
+		int hour = now.getHour();
+		Assume.assumeTrue("no previous hour at midnight", hour > 0);
+		long startOfThePreviousHour = now.withHour(hour - 1).withMinute(0).withSecond(0).withNano(0).toInstant().toEpochMilli();
+		// saved at hour - 1, the group is hour - 1 + 1 + millisecond % (24 - hour): the current hour when the remainder is 0
+		long hoursStillToCome = 24 - hour;
+		long timestamp = startOfThePreviousHour + (hoursStillToCome - startOfThePreviousHour % hoursStillToCome) % hoursStillToCome;
+		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityJobPosting.Fields.description, text)
+				.put(VisEntityJobPosting.Fields.timestamp, timestamp);
+		CcpJsonRepresentation withTheId = VisEntityJobPosting.ENTITY.getJsonWithHandledPrimaryKey(jobPosting);
+		VisEntityJobPosting.ENTITY.save(withTheId);
+		this.savedJobPostings.add(this.keyOf(text));
+		ElasticsearchLocal.refresh("jn_grouper");
+		return withTheId;
+	}
+
+	/**
+	 * A job posting of the group of the hour that is not in the index is not published (since 2026-12-03): on 2026-12-02,
+	 * after the records became weekly, the process calculated the id of the records saved as daily with the period of the
+	 * week, did not find them, and sent each one as a message without the text. The record is read by the id kept in the
+	 * child of the group, the id it was saved with.
+	 */
+	@Test
+	public void aJobPostingOfTheHourNotFoundIsNotPublishedWithoutItsText() {
+		String foundText = this.textWithSkills();
+		this.saveInTheGroupOfTheCurrentHour(foundText);
+		String missingText = this.textWithOtherSkills();
+		CcpJsonRepresentation missing = this.saveInTheGroupOfTheCurrentHour(missingText);
+		String missingId = VisEntityJobPosting.ENTITY.calculateId(missing);
+		ElasticsearchLocal.delete("vis_job_posting", missingId);
+		ElasticsearchLocal.refresh("vis_job_posting");
+
+		TELEGRAM.sentMessages.clear();
+		CcpJsonRepresentation result = VisBusinessPublishJobPostingsOfTheHour.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
+		System.out.println("PUBLISHING: " + result);
+		List<CcpJsonRepresentation> sent = new ArrayList<>(TELEGRAM.sentMessages);
+		boolean foundPublished = false;
+		for (CcpJsonRepresentation message : sent) {
+			String messageText = message.getAsString(JnJsonCommonsFields.message);
+			assertFalse("the job posting not found was published", messageText.contains(missingText));
+			// the header, the text (empty) and the footer: the message of a record without fields
+			assertFalse("a message without the text of the job posting: " + messageText, messageText.contains("\n\n\n"));
+			foundPublished |= messageText.contains(foundText);
+		}
+		assertTrue("the job posting found, saved in the same group, is published", foundPublished);
 	}
 
 	/**
