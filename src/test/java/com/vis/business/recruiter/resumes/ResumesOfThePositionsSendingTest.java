@@ -29,6 +29,7 @@ import com.ccp.implementations.password.mindrot.CcpMindrotPasswordHandler;
 import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.vis.business.position.VisBusinessPublishPositionsInTheGroups;
+import com.vis.business.position.VisBusinessPositionPublishingMessage;
 import com.vis.entities.RecordingEmailSender;
 import com.vis.entities.VisEntityPosition;
 import com.vis.entities.VisEntityPositionResumes;
@@ -207,6 +208,63 @@ public class ResumesOfThePositionsSendingTest {
 		String message = RecordingEmailSender.MESSAGES.stream().filter(sent -> sent.contains(title)).findFirst().orElse("");
 		assertTrue(message, message.contains("Texto da vaga:"));
 		assertTrue(message, false == message.contains("Requisitos opcionais"));
+	}
+
+	private static CcpJsonRepresentation positionToPublish(List<Integer> ddds, String description) {
+		return CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityPosition.Fields.title, "Desenvolvedor Java Senior")
+				.put(VisEntityPosition.Fields.resumeType, 1)
+				.put(VisEntityPosition.Fields.seniority, List.of("senior"))
+				.put(VisEntityPosition.Fields.ddd, ddds)
+				.put(VisEntityPosition.Fields.description, description)
+				.put(VisEntityPosition.Fields.contact, anEmailContact());
+	}
+
+	private static List<String> piecesOf(CcpJsonRepresentation position) {
+		CcpJsonRepresentation message = VisBusinessPositionPublishingMessage.INSTANCE.execute(position);
+		return message.getAsStringList(VisBusinessPositionPublishingMessage.Fields.pieces);
+	}
+
+	/** Every ddd chosen, with the home office, is "Aceita home office ou qualquer lugar do país"; the description follows the contacts (since 2026-12-02). */
+	@Test
+	public void thePublishingOfAPositionOfEveryRegionSaysSoAndShowsTheDescription() {
+		List<Integer> ddds = new ArrayList<>(List.of(10));
+		for (VisMetropolitanRegions region : VisMetropolitanRegions.values()) {
+			ddds.add(Integer.parseInt(region.name().replace("DDD_", "")));
+		}
+		List<String> pieces = piecesOf(positionToPublish(ddds, "Vaga para atuar com Java & Spring em <microsservicos>."));
+		assertEquals(pieces.toString(), 1, pieces.size());
+		String message = pieces.get(0);
+		assertTrue(message, message.contains("Regiões: Aceita home office ou qualquer lugar do país\n"));
+		assertTrue(message, false == message.contains(", 11,"));
+		assertTrue(message, message.contains("<b>Descrição da vaga:</b>\nVaga para atuar com Java &amp; Spring em &lt;microsservicos&gt;."));
+		assertTrue(message, message.indexOf("Descrição da vaga") > message.indexOf("E-mail: selecao@empresa-teste.com.br"));
+	}
+
+	/** Some ddds are the names of their regions, the home office first (since 2026-12-02). */
+	@Test
+	public void thePublishingOfAPositionOfSomeRegionsNamesThem() {
+		String message = piecesOf(positionToPublish(List.of(11, 10, 69), "descricao")).get(0);
+		assertTrue(message, message.contains("Regiões: Home office, São Paulo – SP, Porto Velho – RO\n"));
+		String withoutHomeOffice = piecesOf(positionToPublish(List.of(21), "descricao")).get(0);
+		assertTrue(withoutHomeOffice, withoutHomeOffice.contains("Regiões: Rio de Janeiro – RJ\n"));
+	}
+
+	/** A long description goes in a piece of its own, cut at the limit with no half entity (since 2026-12-02). */
+	@Test
+	public void aLongDescriptionIsCutAtTheLimitWithoutBreakingTheHtml() {
+		String description = "a&b ".repeat(1500);
+		List<String> pieces = piecesOf(positionToPublish(List.of(11), description));
+		assertEquals(pieces.toString(), 3, pieces.size());
+		assertTrue(pieces.get(0).contains("Desenvolvedor Java Senior"));
+		assertTrue(pieces.get(1).startsWith("<b>Descrição da vaga:</b>"));
+		assertTrue(pieces.get(2).contains("<b>RECRUTADOR, GRATUITAMENTE"));
+		for (String piece : pieces) {
+			assertTrue(piece.length() <= 4096);
+		}
+		String cutPiece = pieces.get(1);
+		int lastAmpersand = cutPiece.lastIndexOf('&');
+		assertTrue(cutPiece.substring(lastAmpersand), cutPiece.substring(lastAmpersand).startsWith("&amp;"));
 	}
 
 	/** A resume that forbids the company of the recruiter of the position does not go to it (since 2026-11-27). */
