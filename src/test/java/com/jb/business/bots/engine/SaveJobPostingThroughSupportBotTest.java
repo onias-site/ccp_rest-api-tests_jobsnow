@@ -167,6 +167,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		CcpJsonRepresentation handledSharingKey = VisEntityResumeFilterDescription.ENTITY.getJsonWithHandledPrimaryKey(sharingKey);
 		String sharingEmailHash = handledSharingKey.getAsString(VisEntityResumeFilterDescription.Fields.email);
 		String descriptionsIndex = VisEntityResumeFilterDescription.ENTITY.getEntityMetaData().entityName;
+		// the text of the test before may not be searchable yet: without the refresh the delete by query misses it
+		ElasticsearchLocal.refresh(descriptionsIndex);
 		ElasticsearchLocal.deleteWhere(descriptionsIndex, VisEntityResumeFilterDescription.Fields.email.name(), sharingEmailHash);
 		// disposable by day since 2026-11-28: the copy of a text in jn_disposable_record keeps it for 24 hours
 		String copiesIndex = JnEntityDisposableRecord.ENTITY.getEntityMetaData().entityName;
@@ -470,8 +472,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		CcpTimeDecorator now = new CcpTimeDecorator();
 		String today = now.getFormattedDateTime("yyyyMMdd");
 		String thisMonth = today.substring(0, 6);
-		long todayBefore = jobPostingsOfTheDay(today);
-		long thisMonthBefore = jobPostingsOfTheMonth(thisMonth);
+		long todayBefore = counterOfTheDayGroup(today);
+		long thisMonthBefore = counterOfTheMonthGroup(thisMonth);
 
 		String text = this.textWithSkills();
 		this.operatorTypes("/salvarVaga");
@@ -480,8 +482,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		this.savedJobPostings.add(key);
 		boolean saved = VisEntityJobPosting.ENTITY.exists(key);
 		assertTrue(saved);
-		long todayAfterTheSaving = jobPostingsOfTheDay(today);
-		long thisMonthAfterTheSaving = jobPostingsOfTheMonth(thisMonth);
+		long todayAfterTheSaving = counterOfTheDayGroup(today);
+		long thisMonthAfterTheSaving = counterOfTheMonthGroup(thisMonth);
 		assertEquals("the job postings saved today", todayBefore + 1, todayAfterTheSaving);
 		assertEquals("the job postings saved this month", thisMonthBefore + 1, thisMonthAfterTheSaving);
 
@@ -492,27 +494,27 @@ public class SaveJobPostingThroughSupportBotTest {
 		this.savedJobPostings.add(refusedKey);
 		boolean refusedSaved = VisEntityJobPosting.ENTITY.exists(refusedKey);
 		assertFalse(refusedSaved);
-		long todayAfterTheRefusal = jobPostingsOfTheDay(today);
-		long thisMonthAfterTheRefusal = jobPostingsOfTheMonth(thisMonth);
+		long todayAfterTheRefusal = counterOfTheDayGroup(today);
+		long thisMonthAfterTheRefusal = counterOfTheMonthGroup(thisMonth);
 		assertEquals("a refused job posting is not counted", todayBefore + 1, todayAfterTheRefusal);
 		assertEquals("a refused job posting is not counted", thisMonthBefore + 1, thisMonthAfterTheRefusal);
 
 		VisEntityJobPosting.ENTITY.delete(key);
-		long todayAfterTheDelete = jobPostingsOfTheDay(today);
-		long thisMonthAfterTheDelete = jobPostingsOfTheMonth(thisMonth);
+		long todayAfterTheDelete = counterOfTheDayGroup(today);
+		long thisMonthAfterTheDelete = counterOfTheMonthGroup(thisMonth);
 		assertEquals("the delete through the entity subtracts", todayBefore, todayAfterTheDelete);
 		assertEquals("the delete through the entity subtracts", thisMonthBefore, thisMonthAfterTheDelete);
 	}
 
-	private static long jobPostingsOfTheDay(String day) {
+	private static long counterOfTheDayGroup(String key) {
 		CcpJsonRepresentation combination = VisEntityVirtualInsertionDayCounter.getCombination();
-		long count = jobPostingsOf(VisEntityVirtualInsertionDayCounter.ENTITY, combination, day);
+		long count = jobPostingsOf(VisEntityVirtualInsertionDayCounter.ENTITY, combination, key);
 		return count;
 	}
 
-	private static long jobPostingsOfTheMonth(String month) {
+	private static long counterOfTheMonthGroup(String key) {
 		CcpJsonRepresentation combination = VisEntityVirtualInsertionMonthCounter.getCombination();
-		long count = jobPostingsOf(VisEntityVirtualInsertionMonthCounter.ENTITY, combination, month);
+		long count = jobPostingsOf(VisEntityVirtualInsertionMonthCounter.ENTITY, combination, key);
 		return count;
 	}
 
@@ -828,10 +830,18 @@ public class SaveJobPostingThroughSupportBotTest {
 	/**
 	 * The e-mails of the text become recruiters with the source support (one written twice, in another case, once) and
 	 * get the usual e-mail of resumes with the resumes found by the job posting; a second job posting on the same day sends
-	 * them nothing (one e-mail of resumes a day). The record keeps only the fields of the entity.
+	 * them nothing (one e-mail of resumes a day). The record keeps only the fields of the entity. Since 2026-12-04 the
+	 * recruiters registered and the e-mails sent are counted by day and by month, in the groups of the job postings.
 	 */
 	@Test
 	public void theEmailsOfTheTextBecomeRecruitersAndGetTheResumesOnceADay() {
+		CcpTimeDecorator now = new CcpTimeDecorator();
+		String today = now.getFormattedDateTime("yyyyMMdd");
+		String thisMonth = today.substring(0, 6);
+		long recruitersOfTodayBefore = counterOfTheDayGroup(today + "-recruiters");
+		long recruitersOfThisMonthBefore = counterOfTheMonthGroup(thisMonth + "-recruiters");
+		long emailsOfTodayBefore = counterOfTheDayGroup(today + "-emails");
+		long emailsOfThisMonthBefore = counterOfTheMonthGroup(thisMonth + "-emails");
 		String recruiterEmail = "rh." + this.run + "@empresa-exemplo.com.br";
 		this.recruiterEmails.add(recruiterEmail);
 		String text = "Vaga " + this.run + " para pessoa desenvolvedora com Java, SQL e Git, contrato CLT, inicio imediato, envie o curriculo para "
@@ -882,6 +892,15 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertTrue(VisEntityRecruiterResumes.ENTITY.exists(recruiterKey));
 		CcpJsonRepresentation recipientKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPostingEmailRecipient.Fields.email, recruiterEmail);
 		assertTrue("the recipient of the e-mail that went is recorded", VisEntityJobPostingEmailRecipient.ENTITY.exists(recipientKey));
+		// one recruiter (the address written twice) and one e-mail, counted in the day and in the month
+		long recruitersOfToday = counterOfTheDayGroup(today + "-recruiters");
+		long recruitersOfThisMonth = counterOfTheMonthGroup(thisMonth + "-recruiters");
+		long emailsOfToday = counterOfTheDayGroup(today + "-emails");
+		long emailsOfThisMonth = counterOfTheMonthGroup(thisMonth + "-emails");
+		assertEquals("the recruiters registered today", recruitersOfTodayBefore + 1, recruitersOfToday);
+		assertEquals("the recruiters registered this month", recruitersOfThisMonthBefore + 1, recruitersOfThisMonth);
+		assertEquals("the e-mails sent today", emailsOfTodayBefore + 1, emailsOfToday);
+		assertEquals("the e-mails sent this month", emailsOfThisMonthBefore + 1, emailsOfThisMonth);
 
 		String secondText = "Segunda vaga " + this.run + " para pessoa desenvolvedora com Java e SQL, contrato PJ, envie o curriculo para "
 				+ recruiterEmail + " ainda hoje, por favor.";
@@ -890,6 +909,11 @@ public class SaveJobPostingThroughSupportBotTest {
 		this.savedJobPostings.add(this.keyOf(secondText));
 		assertTrue(VisEntityJobPosting.ENTITY.exists(this.keyOf(secondText)));
 		assertEquals("a second job posting on the same day sends no e-mail", 1, this.emailsTo(recruiterEmail).size());
+		// the recruiter already registered and no e-mail sent: nothing more is counted
+		long recruitersOfTodayAfterTheSecond = counterOfTheDayGroup(today + "-recruiters");
+		long emailsOfTodayAfterTheSecond = counterOfTheDayGroup(today + "-emails");
+		assertEquals("an e-mail already among the recruiters is not counted again", recruitersOfToday, recruitersOfTodayAfterTheSecond);
+		assertEquals("no e-mail went, none is counted", emailsOfToday, emailsOfTodayAfterTheSecond);
 	}
 
 	/**
