@@ -57,6 +57,9 @@ import com.jn.json.fields.validation.JnJsonInstantMessengerFields;
 import com.jn.entities.JnEntityGrouper;
 import com.jn.utils.JnGroupers;
 import com.ccp.especifications.db.utils.entity.decorators.enums.CcpEntityExpurgableOptions;
+import com.vis.business.job.posting.VisBusinessReportTheJobPostingTotals;
+import com.vis.business.job.posting.VisJobPostingReportSystemParameters;
+import com.vis.messages.VisMessages;
 import com.vis.business.job.posting.VisBusinessFindTheMostCoveredSkills;
 import com.vis.business.job.posting.VisBusinessJobPostingsOfTheResume;
 import com.vis.business.job.posting.VisBusinessSaveTheResumeFilterOfTheJobPosting;
@@ -504,6 +507,50 @@ public class SaveJobPostingThroughSupportBotTest {
 		long thisMonthAfterTheDelete = counterOfTheMonthGroup(thisMonth);
 		assertEquals("the delete through the entity subtracts", todayBefore, todayAfterTheDelete);
 		assertEquals("the delete through the entity subtracts", thisMonthBefore, thisMonthAfterTheDelete);
+	}
+
+	/**
+	 * The daily report of 20:00 (since 2026-12-03) sends to each recipient of its parameter the totals of the day and of
+	 * the month that the counters keep: the job postings saved, the recruiters registered and the e-mails sent.
+	 */
+	@Test
+	public void theDailyReportSendsTheTotalsOfTheDayAndOfTheMonth() {
+		String text = this.textWithSkills();
+		this.operatorTypes("/salvarVaga");
+		this.operatorTypes(text);
+		CcpJsonRepresentation key = this.keyOf(text);
+		this.savedJobPostings.add(key);
+		assertTrue(VisEntityJobPosting.ENTITY.exists(key));
+
+		CcpTimeDecorator now = new CcpTimeDecorator();
+		String today = now.getFormattedDateTime("yyyyMMdd");
+		String thisMonth = today.substring(0, 6);
+		String recipient = VisJobPostingReportSystemParameters.recipients.getValues().get(0).trim();
+		String templateId = VisMessages.VisReportTheJobPostingTotals.class.getName();
+		EMAIL_INBOX.sentEmails.clear();
+
+		CcpJsonRepresentation report = VisBusinessReportTheJobPostingTotals.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
+		assertEquals(counterOfTheDayGroup(today), (long) report.getAsLongNumber(VisBusinessReportTheJobPostingTotals.Fields.dayJobPostings));
+		assertEquals(counterOfTheMonthGroup(thisMonth), (long) report.getAsLongNumber(VisBusinessReportTheJobPostingTotals.Fields.monthJobPostings));
+		assertEquals(counterOfTheDayGroup(today + "-recruiters"), (long) report.getAsLongNumber(VisBusinessReportTheJobPostingTotals.Fields.dayRecruiters));
+		assertEquals(counterOfTheMonthGroup(thisMonth + "-recruiters"), (long) report.getAsLongNumber(VisBusinessReportTheJobPostingTotals.Fields.monthRecruiters));
+		assertEquals(counterOfTheDayGroup(today + "-emails"), (long) report.getAsLongNumber(VisBusinessReportTheJobPostingTotals.Fields.dayEmails));
+		assertEquals(counterOfTheMonthGroup(thisMonth + "-emails"), (long) report.getAsLongNumber(VisBusinessReportTheJobPostingTotals.Fields.monthEmails));
+		assertTrue("one job posting saved now at least", report.getAsLongNumber(VisBusinessReportTheJobPostingTotals.Fields.dayJobPostings) >= 1);
+
+		List<CcpJsonRepresentation> reports = this.emailsTo(recipient);
+		assertEquals("the e-mail of the report went to the recipient", 1, reports.size());
+		assertEquals(templateId, reports.get(0).getAsString(JnJsonCommonsFields.templateId));
+		String email = reports.get(0).getAsString(JnJsonCommonsFields.message);
+		String dayShown = now.getFormattedDateTime("dd/MM/yyyy");
+		assertEquals("Relatório das vagas do /salvarVaga em " + dayShown, reports.get(0).getAsString(JnJsonCommonsFields.subject));
+		assertTrue(email, email.contains("Dia " + dayShown));
+		assertTrue(email, email.contains(">" + report.getAsLongNumber(VisBusinessReportTheJobPostingTotals.Fields.monthJobPostings) + "<"));
+		assertFalse("every placeholder filled", email.contains("{"));
+
+		// a second run in the same day sends again, with the totals of that moment
+		VisBusinessReportTheJobPostingTotals.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON);
+		assertEquals("the second run of the day also sends", 2, this.emailsTo(recipient).size());
 	}
 
 	private static long counterOfTheDayGroup(String key) {
