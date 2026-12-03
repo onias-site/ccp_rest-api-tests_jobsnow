@@ -712,6 +712,42 @@ public class SaveJobPostingThroughSupportBotTest {
 	}
 
 	/**
+	 * The input may name the day and the hour of a group already past (since 2026-12-03): its job postings are published
+	 * again, as the ones sent without the text on 2026-12-02 were.
+	 */
+	@Test
+	public void theGroupOfAPastHourIsPublishedWhenTheInputNamesIt() {
+		long yesterday = System.currentTimeMillis() - 86_400_000L;
+		// skills of its own: a text whose filters another test of the run already saved is refused
+		String text = "Terceira vaga " + this.run + " para pessoa desenvolvedora com Python, Django e PostgreSQL, "
+				+ "trabalhando com APIs, Docker e boas praticas de engenharia de software, contrato CLT.";
+		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityJobPosting.Fields.description, text)
+				.put(VisEntityJobPosting.Fields.timestamp, yesterday);
+		CcpJsonRepresentation withTheId = VisEntityJobPosting.ENTITY.getJsonWithHandledPrimaryKey(jobPosting);
+		VisEntityJobPosting.ENTITY.save(withTheId);
+		this.savedJobPostings.add(this.keyOf(text));
+		ElasticsearchLocal.refresh("jn_grouper");
+		CcpJsonRepresentation group = VisJobPostingHourCombinations.INSTANCE.apply(withTheId).get(0);
+		String day = group.getAsString(VisEntityVirtualJobPostingHour.Fields.day);
+		int hour = group.getAsIntegerNumber(VisEntityVirtualJobPostingHour.Fields.hour);
+
+		TELEGRAM.sentMessages.clear();
+		CcpJsonRepresentation input = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessPublishJobPostingsOfTheHour.Fields.day, day)
+				.put(VisBusinessPublishJobPostingsOfTheHour.Fields.hour, hour);
+		CcpJsonRepresentation result = VisBusinessPublishJobPostingsOfTheHour.INSTANCE.execute(input);
+		System.out.println("PUBLISHING: " + result);
+		assertEquals(day, result.getAsString(VisBusinessPublishJobPostingsOfTheHour.Fields.day));
+		assertEquals(hour, result.getAsIntegerNumber(VisBusinessPublishJobPostingsOfTheHour.Fields.hour).intValue());
+		boolean published = false;
+		for (CcpJsonRepresentation message : TELEGRAM.sentMessages) {
+			published |= message.getAsString(JnJsonCommonsFields.message).contains(text);
+		}
+		assertTrue("the job posting of the past hour is published", published);
+	}
+
+	/**
 	 * The e-mails of the text become recruiters with the source support (one written twice, in another case, once) and
 	 * get the usual e-mail of resumes with the resumes found by the job posting; a second job posting on the same day sends
 	 * them nothing (one e-mail of resumes a day). The record keeps only the fields of the entity.
