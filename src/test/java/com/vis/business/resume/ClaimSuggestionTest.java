@@ -76,6 +76,7 @@ public class ClaimSuggestionTest {
 		assertEquals(10_000L, (long) suggestion.getAsLongNumber(VisBusinessSuggestTheClaims.Fields.cltSuggestion));
 		assertEquals(15_000L, (long) suggestion.getAsLongNumber(VisBusinessSuggestTheClaims.Fields.pjSuggestion));
 		assertEquals(Arrays.asList("skill", "seniority", "ddd"), suggestion.getAsStringList(VisBusinessSuggestTheClaims.Fields.cltFilters));
+		assertEquals(1, (int) suggestion.getAsIntegerNumber(VisBusinessSuggestTheClaims.Fields.cltResumes));
 	}
 
 	/** No similar profile in the ddd: the ddds are left out first, the seniority stays. */
@@ -112,6 +113,30 @@ public class ClaimSuggestionTest {
 
 		assertEquals(7_000L, (long) suggestion.getAsLongNumber(VisBusinessSuggestTheClaims.Fields.cltSuggestion));
 		assertEquals(Arrays.asList("skill"), suggestion.getAsStringList(VisBusinessSuggestTheClaims.Fields.cltFilters));
+		// the CLT average has the 2 resumes, the PJ one only the senior, the only one that informed it
+		assertEquals(2, (int) suggestion.getAsIntegerNumber(VisBusinessSuggestTheClaims.Fields.cltResumes));
+		assertEquals(1, (int) suggestion.getAsIntegerNumber(VisBusinessSuggestTheClaims.Fields.pjResumes));
+	}
+
+	/**
+	 * The resume of the candidate does not count in its own suggestion: the senior, asking with its own profile, gets the
+	 * claim of the junior, the only other resume with the skill, and no PJ suggestion, which only the senior informed.
+	 */
+	@Test
+	public void theOwnResumeIsLeftOutOfTheAverages() {
+		this.saveTheResumes();
+
+		CcpJsonRepresentation suggestion = this.suggest(this.ownerOf("senior"), Arrays.asList(this.skill), Arrays.asList(21), 6);
+
+		assertEquals(4_000L, (long) suggestion.getAsLongNumber(VisBusinessSuggestTheClaims.Fields.cltSuggestion));
+		assertEquals(1, (int) suggestion.getAsIntegerNumber(VisBusinessSuggestTheClaims.Fields.cltResumes));
+		assertEquals(Arrays.asList("skill"), suggestion.getAsStringList(VisBusinessSuggestTheClaims.Fields.cltFilters));
+		assertFalse(suggestion.toString(), suggestion.containsAllFields(VisBusinessSuggestTheClaims.Fields.pjSuggestion));
+	}
+
+	private String ownerOf(String who) {
+		String owner = "pretensao." + who + this.run + "@teste.com";
+		return owner;
 	}
 
 	/** A skill no resume has is left out: the suggestion keeps the most of the skills some resume has. */
@@ -144,7 +169,13 @@ public class ClaimSuggestionTest {
 	}
 
 	private CcpJsonRepresentation suggest(List<String> skills, List<Integer> ddds, int years) {
+		CcpJsonRepresentation suggestion = this.suggest("outro" + this.run + "@teste.com", skills, ddds, years);
+		return suggestion;
+	}
+
+	private CcpJsonRepresentation suggest(String email, List<String> skills, List<Integer> ddds, int years) {
 		CcpJsonRepresentation input = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessSuggestTheClaims.Fields.email, email)
 				.put(VisBusinessSuggestTheClaims.Fields.resumeType, 1)
 				.put(VisBusinessSuggestTheClaims.Fields.ddd, ddds)
 				.put(VisBusinessSuggestTheClaims.Fields.experience, years)
@@ -162,7 +193,7 @@ public class ClaimSuggestionTest {
 	}
 
 	private void saveResume(String who, int ddd, int years, int clt, int pj) {
-		String owner = "pretensao." + who + this.run + "@teste.com";
+		String owner = this.ownerOf(who);
 		String skillJson = "{\"skill\":\"" + this.skill + "\",\"word\":\"" + this.skill + "\",\"type\":\"skillsFromResume\",\"category\":\"skillsFromText\",\"parent\":[]}";
 		CcpJsonRepresentation resumeWithoutPj = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityResume.Fields.email, owner)
