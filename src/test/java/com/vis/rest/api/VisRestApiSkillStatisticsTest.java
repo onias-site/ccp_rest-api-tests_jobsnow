@@ -80,6 +80,25 @@ public class VisRestApiSkillStatisticsTest extends VisRestApiTestTemplate {
 		assertTrue(body.toString(), body.containsField(JsonFieldNames.months));
 	}
 
+	/** The 10 skills named the most in the whole history change only with a reload, the most frequent first. */
+	@Test
+	public void theTopSkillsStayOneYearInTheCdnTheMostFrequentFirst() {
+		HttpResponse<String> response = this.get("top");
+
+		this.assertStatus(200, response);
+		assertEquals(JsonFieldNames.LONG.getValue(), this.cacheControlOf(response));
+		CcpJsonRepresentation body = this.bodyOf(response);
+		List<String> skills = body.getAsStringList(JsonFieldNames.skills);
+		assertTrue(body.toString(), skills.size() <= 10);
+		double previousTotal = Double.MAX_VALUE;
+		for (String skillText : skills) {
+			CcpJsonRepresentation skill = new CcpJsonRepresentation(skillText);
+			double total = skill.getAsDoubleNumber(JsonFieldNames.total);
+			assertTrue(body.toString(), total <= previousTotal);
+			previousTotal = total;
+		}
+	}
+
 	@Test
 	public void theTelegramGroupsStayOneYearInTheCdn() {
 		HttpResponse<String> response = this.get("telegramGroups");
