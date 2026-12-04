@@ -183,7 +183,7 @@ public class ReceiveMessagesThroughUserBotTest {
 
 		String answer = this.startWith(this.email);
 
-		assertEquals("Primeiro cadastre o seu usuário e depois cadastre o seu currículo, é mais rápido e simples do que você imagina", answer);
+		assertEquals("Primeiro cadastre o seu usuário e depois cadastre o seu currículo, é mais rápido e simples do que você imagina. Acesse https://onias.site?modal=login", answer);
 		this.assertTheCommandEnded();
 	}
 
@@ -199,7 +199,7 @@ public class ReceiveMessagesThroughUserBotTest {
 
 		String answer = this.startWith(this.email);
 
-		assertEquals("Reative o seu currículo para poder receber nossas vagas", answer);
+		assertEquals("Reative o seu currículo para poder receber nossas vagas. Acesse https://onias.site/meus-dados/sobre-mim", answer);
 		this.assertTheCommandEnded();
 		assertTrue(inactiveResumes.exists(this.resumeKey(this.email)));
 	}
@@ -212,7 +212,7 @@ public class ReceiveMessagesThroughUserBotTest {
 
 		String answer = this.startWith(this.email);
 
-		assertEquals("Cadastre o seu currículo, é mais rápido e simples do que você imagina", answer);
+		assertEquals("Cadastre o seu currículo, é mais rápido e simples do que você imagina. Acesse https://onias.site/meus-dados/sobre-mim", answer);
 		this.assertTheCommandEnded();
 	}
 
