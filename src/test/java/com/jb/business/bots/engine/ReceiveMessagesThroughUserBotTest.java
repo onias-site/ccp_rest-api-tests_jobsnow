@@ -38,9 +38,12 @@ import com.ccp.especifications.db.utils.entity.decorators.ElasticsearchLocal;
 import com.jn.entities.JnEntityBotCommand;
 import com.jn.entities.JnEntityBotCommandStep;
 import com.jn.entities.JnEntityBotCommandStepEndMessage;
+import com.jn.entities.JnEntityForeignEntity;
 import com.jn.entities.JnEntityInstantMessengerUser;
+import com.jn.entities.JnForeignEntityNames;
 import com.jn.json.fields.validation.JnJsonCommonsFields;
 import com.jn.json.fields.validation.JnJsonInstantMessengerFields;
+import com.js.entities.JsEntityLoginPassword;
 import com.js.entities.JsEntityLoginSessionValidation;
 import com.js.entities.JsEntityLoginToken;
 import com.js.entities.JsEntityLoginTokenRequestResend;
@@ -48,11 +51,13 @@ import com.vis.entities.VisEntityLoginTokenAttempts;
 import com.vis.entities.VisEntityResume;
 
 /**
- * The commands {@code /receiveMessages <email>} (vis) and {@code /resendLoginToken <email>} (js) of the user bot (since
- * 2026-11-12): the right token saves the chat of the e-mail in {@code jn_instant_messenger_user} (since 2026-11-13; until
- * then in the resume) once the e-mail has a resume, active or inactive, deleting the record of the chat under a previous
- * e-mail; an e-mail already registered with the chat ends the command; a wrong token is counted in
- * {@code vis_login_token_attempts} and, at the third, blocks the chat; the resending answers as the login screen.
+ * The commands {@code /receberVagasAderentesAoMeuPerfil} ({@code /receiveMessages}, vis; {@code /receberMensagens <email>} until 2026-12-03)
+ * and {@code /resendLoginToken <email>} (js) of the user bot. The bot asks the e-mail; the e-mail without a password in
+ * {@code js_login_password} (401), with the resume inactive (301) or without resume (404) ends the command with the text
+ * of the flow; past them the bot asks the login token, and the right one saves the chat of the e-mail in
+ * {@code jn_instant_messenger_user}, deleting the record of the chat under a previous e-mail; an e-mail already
+ * registered with the chat ends the command; a wrong token is counted in {@code vis_login_token_attempts} and, at the
+ * third, blocks the chat; the resending answers as the login screen.
  */
 public class ReceiveMessagesThroughUserBotTest {
 
@@ -83,17 +88,26 @@ public class ReceiveMessagesThroughUserBotTest {
 
 	private static final String TOKEN = "TK7Q2M9X";
 
+	private static final String PASSWORD = "Receber@2026";
+
+	/** The success of the checks of the e-mail: the link of the job postings already found, before the request of the token. */
+	private static final String SUCCESS = "Tudo certo! Encontramos o seu usuário e o seu currículo ativo. Veja as vagas aderentes ao seu perfil que já encontramos em https://onias.site/meus-dados/vagas?tab=posts \n\nPara receber as próximas vagas por aqui, digite o token de login que enviamos ao e-mail ";
+
+	private static final String ASK_EMAIL = "Digite seu e-mail";
+
 	private final long run = System.currentTimeMillis();
 
 	private final String email = "receber.mensagens" + this.run + "@teste.com";
 
 	private final List<String> resumeEmails = new ArrayList<>();
 
+	private final List<String> passwordEmails = new ArrayList<>();
+
 	@BeforeClass
 	public static void resaveBotConfiguration() {
 		List<CcpEntityConfigurator> configurators = Arrays.asList(JbEntityBot.INSTANCE, JnEntityBotCommand.INSTANCE, JnEntityBotCommandStep.INSTANCE,
 				JnEntityBotCommandStepEndMessage.INSTANCE, VisEntityLoginTokenAttempts.INSTANCE, JsEntityLoginSessionValidation.INSTANCE,
-				JsEntityLoginTokenRequestResend.INSTANCE);
+				JsEntityLoginTokenRequestResend.INSTANCE, JsEntityLoginPassword.INSTANCE);
 		for (CcpEntityConfigurator configurator : configurators) {
 			List<CcpBulkItem> records = configurator.getFirstRecordsToInsert();
 			for (CcpBulkItem record : records) {
@@ -119,59 +133,100 @@ public class ReceiveMessagesThroughUserBotTest {
 			VisEntityResume.ENTITY.deleteAnyWhere(CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, resumeEmail));
 			JnEntityInstantMessengerUser.ENTITY.delete(this.instantMessengerUserKey(resumeEmail));
 		}
+		for (String passwordEmail : this.passwordEmails) {
+			JsEntityLoginPassword.ENTITY.deleteAnyWhere(CcpOtherConstants.EMPTY_JSON.put(JsEntityLoginPassword.Fields.email, passwordEmail));
+		}
 		JnEntityInstantMessengerUser.ENTITY.delete(this.instantMessengerUserKey(this.email));
 		CcpJsonRepresentation tokenKey = CcpOtherConstants.EMPTY_JSON.put(JsEntityLoginToken.Fields.email, this.email);
 		JsEntityLoginToken.ENTITY.deleteAnyWhere(tokenKey);
 		JsEntityLoginTokenRequestResend.ENTITY.deleteAnyWhere(tokenKey);
 	}
 
-	/** The right token saves the chat of the e-mail, not in the resume, and clears the wrong tokens typed before. */
+	/** js seeds js_login_password in jn_foreign_entity, and vis builds the entity by that name, without importing js. */
 	@Test
-	public void theRightTokenSavesTheChatInTheResume() {
+	public void theEntityOfThePasswordsComesFromItsNameSeededByJs() {
+		CcpEntity loginPassword = JnEntityForeignEntity.getEntity(JnForeignEntityNames.loginPassword);
+
+		assertEquals("js_login_password", loginPassword.getEntityMetaData().entityName);
+	}
+
+	/**
+	 * The command asks the e-mail, the e-mail with a password and an active resume asks the token, and the right token
+	 * saves the chat of the e-mail and clears the wrong tokens typed before.
+	 */
+	@Test
+	public void theRightTokenSavesTheChatOfTheEmail() {
 		this.saveTheLoginToken();
+		this.savePassword(this.email);
 		this.saveResume(this.email);
 
-		String askToken = this.userTypes("/receiveMessages " + this.email);
-		assertEquals("Digite o token de login que enviamos ao e-mail " + this.email + " \nCaso tenha esquecido ou não saiba onde está o token, execute o comando \n/reenviarTokenDeLogin " + this.email, askToken);
+		String askEmail = this.userTypes("/receberVagasAderentesAoMeuPerfil");
+		assertEquals(ASK_EMAIL, askEmail);
+		String askToken = this.userTypes(this.email);
+		assertEquals(SUCCESS + this.email + " \nCaso tenha esquecido ou não saiba onde está o token, execute o comando \n/reenviarTokenDeLogin " + this.email, askToken);
 		String wrong = this.userTypes("ERRADO00");
 		assertTrue(wrong, wrong.startsWith("O token informado está errado. Restam 2 tentativa(s)."));
 		assertTrue(VisEntityLoginTokenAttempts.ENTITY.exists(this.attemptsKey()));
 
 		String saved = this.userTypes(TOKEN);
 
-		assertEquals("Pronto! A partir de agora você receberá por aqui as mensagens do Onias.Site sobre o seu currículo.", saved);
+		assertEquals("Pronto! A partir de agora você receberá por aqui as vagas compatíveis com o seu currículo e as mensagens do Onias.Site sobre ele.", saved);
 		assertEquals(USER_CHAT, this.chatOf(this.email));
 		assertFalse(VisEntityLoginTokenAttempts.ENTITY.exists(this.attemptsKey()));
 	}
 
-	/** An inactive resume also counts: the chat of the e-mail is saved, and the resume stays inactive. */
+	/** The e-mail without a password is asked to register the user first, before the resume. */
 	@Test
-	public void theChatGoesToTheInactiveResume() {
+	public void withoutPasswordTheUserIsAskedToRegisterFirst() {
 		this.saveTheLoginToken();
+		this.saveResume(this.email);
+
+		String answer = this.startWith(this.email);
+
+		assertEquals("Primeiro cadastre o seu usuário e depois cadastre o seu currículo, é mais rápido e simples do que você imagina", answer);
+		this.assertTheCommandEnded();
+	}
+
+	/** The e-mail with a password and the resume inactive is asked to reactivate it; the chat is not saved. */
+	@Test
+	public void theInactiveResumeIsAskedToBeReactivated() {
+		this.saveTheLoginToken();
+		this.savePassword(this.email);
 		this.saveResume(this.email);
 		VisEntityResume.ENTITY.delete(this.resumeKey(this.email));
 		CcpEntity inactiveResumes = VisEntityResume.ENTITY.getTwinEntity();
 		assertTrue(inactiveResumes.exists(this.resumeKey(this.email)));
 
-		this.userTypes("/receiveMessages " + this.email);
-		String saved = this.userTypes(TOKEN);
+		String answer = this.startWith(this.email);
 
-		assertTrue(saved, saved.startsWith("Pronto!"));
-		assertFalse(VisEntityResume.ENTITY.exists(this.resumeKey(this.email)));
+		assertEquals("Reative o seu currículo para poder receber nossas vagas", answer);
+		this.assertTheCommandEnded();
 		assertTrue(inactiveResumes.exists(this.resumeKey(this.email)));
-		assertEquals(USER_CHAT, this.chatOf(this.email));
+	}
+
+	/** The e-mail with a password and no resume is asked to register one. */
+	@Test
+	public void withoutResumeTheUserIsAskedToRegisterOne() {
+		this.saveTheLoginToken();
+		this.savePassword(this.email);
+
+		String answer = this.startWith(this.email);
+
+		assertEquals("Cadastre o seu currículo, é mais rápido e simples do que você imagina", answer);
+		this.assertTheCommandEnded();
 	}
 
 	/** The e-mail already registered with this chat ends the command with that notice, before asking the token. */
 	@Test
 	public void anEmailAlreadyRegisteredWithTheChatEndsTheCommand() {
 		this.saveTheLoginToken();
+		this.savePassword(this.email);
 		this.saveResume(this.email);
 		this.saveTheChat(this.email, USER_CHAT);
 
-		String answer = this.userTypes("/receiveMessages " + this.email);
+		String answer = this.startWith(this.email);
 
-		assertEquals("O e-mail " + this.email + " já está cadastrado para receber por aqui as mensagens do Onias.Site sobre o seu currículo. Não é preciso fazer mais nada.", answer);
+		assertEquals("O e-mail " + this.email + " já está cadastrado para receber por aqui as vagas e as mensagens do Onias.Site sobre o seu currículo. Não é preciso fazer mais nada.", answer);
 		String afterTheEnd = this.userTypes(TOKEN);
 		assertFalse(afterTheEnd, afterTheEnd.startsWith("Pronto!"));
 		assertEquals(USER_CHAT, this.chatOf(this.email));
@@ -181,11 +236,12 @@ public class ReceiveMessagesThroughUserBotTest {
 	@Test
 	public void theRightTokenMovesTheEmailFromAnotherChat() {
 		this.saveTheLoginToken();
+		this.savePassword(this.email);
 		this.saveResume(this.email);
 		this.saveTheChat(this.email, USER_CHAT + 1);
 
-		String askToken = this.userTypes("/receiveMessages " + this.email);
-		assertTrue(askToken, askToken.startsWith("Digite o token de login"));
+		String askToken = this.startWith(this.email);
+		assertTrue(askToken, askToken.startsWith(SUCCESS + this.email));
 		String saved = this.userTypes(TOKEN);
 
 		assertTrue(saved, saved.startsWith("Pronto!"));
@@ -199,25 +255,15 @@ public class ReceiveMessagesThroughUserBotTest {
 		this.saveResume(previousEmail);
 		this.saveTheChat(previousEmail, USER_CHAT);
 		this.saveTheLoginToken();
+		this.savePassword(this.email);
 		this.saveResume(this.email);
 
-		this.userTypes("/receiveMessages " + this.email);
+		this.startWith(this.email);
 		String saved = this.userTypes(TOKEN);
 
 		assertTrue(saved, saved.startsWith("Pronto!"));
 		assertEquals(USER_CHAT, this.chatOf(this.email));
 		assertFalse(JnEntityInstantMessengerUser.ENTITY.exists(this.instantMessengerUserKey(previousEmail)));
-	}
-
-	/** Without a resume, active or inactive, the user is asked to register one. */
-	@Test
-	public void withoutResumeTheUserIsAskedToRegisterOne() {
-		this.saveTheLoginToken();
-
-		this.userTypes("/receiveMessages " + this.email);
-		String answer = this.userTypes(TOKEN);
-
-		assertEquals("Não encontramos currículo cadastrado para o e-mail " + this.email + ". Cadastre o seu currículo no Onias.Site e depois use de novo o comando /receiveMessages " + this.email, answer);
 	}
 
 	/**
@@ -227,34 +273,41 @@ public class ReceiveMessagesThroughUserBotTest {
 	@Test
 	public void theThirdWrongTokenBlocksTheChat() {
 		this.saveTheLoginToken();
+		this.savePassword(this.email);
 		this.saveResume(this.email);
-		this.userTypes("/receiveMessages " + this.email);
+		this.startWith(this.email);
 
 		String first = this.userTypes("ERRADO01");
 		String second = this.userTypes("ERRADO02");
 		String third = this.userTypes("ERRADO03");
 
-		String resend = " Se você não recebeu ou perdeu o token original, use o comando /resendLoginToken " + this.email;
+		String resend = " Se você não recebeu ou perdeu o token original, use o comando /reenviarTokenDeLogin " + this.email;
 		assertEquals("O token informado está errado. Restam 2 tentativa(s)." + resend, first);
 		assertEquals("O token informado está errado. Restam 1 tentativa(s)." + resend, second);
-		String blocked = "Você excedeu o número de tentativas e está bloqueado: não poderá mais usar o comando /receiveMessages por este bot.";
+		String blocked = "Você excedeu o número de tentativas e está bloqueado: não poderá mais usar o comando /receberVagasAderentesAoMeuPerfil por este bot.";
 		assertEquals(blocked, third);
 		CcpJsonRepresentation attempts = VisEntityLoginTokenAttempts.ENTITY.getOneById(this.attemptsKey());
 		assertEquals(Integer.valueOf(3), attempts.getAsIntegerNumber(VisEntityLoginTokenAttempts.Fields.attempts));
 
-		String again = this.userTypes("/receiveMessages " + this.email);
+		String again = this.userTypes("/receberVagasAderentesAoMeuPerfil");
 		assertEquals(blocked, again);
 		String token = this.userTypes(TOKEN);
 		assertFalse(token, token.startsWith("Pronto!"));
 		assertFalse(JnEntityInstantMessengerUser.ENTITY.exists(this.instantMessengerUserKey(this.email)));
 	}
 
-	/** An invalid e-mail ends the command before asking the token. */
+	/** An invalid e-mail is asked again, and the valid one typed next goes on to the token. */
 	@Test
-	public void anInvalidEmailEndsTheCommand() {
-		String answer = this.userTypes("/receiveMessages nao-e-email");
+	public void anInvalidEmailIsAskedAgain() {
+		this.saveTheLoginToken();
+		this.savePassword(this.email);
+		this.saveResume(this.email);
 
-		assertEquals("O e-mail 'nao-e-email' informado é inválido. Uso: /receiveMessages seu@email.com", answer);
+		String answer = this.startWith("nao-e-email");
+
+		assertEquals("O e-mail 'nao-e-email' informado é inválido. Digite um e-mail válido", answer);
+		String askToken = this.userTypes(this.email);
+		assertTrue(askToken, askToken.startsWith(SUCCESS + this.email));
 	}
 
 	/** /resendLoginToken answers as the login screen: no token, request made, request already made. */
@@ -275,11 +328,34 @@ public class ReceiveMessagesThroughUserBotTest {
 		assertEquals("O e-mail 'nao-e-email' informado é inválido, por favor, informe um e-mail válido. Uso: /resendLoginToken seu@email.com", invalid);
 	}
 
+	/** Types the command, checks that the bot asks the e-mail, and types the e-mail. */
+	private String startWith(String typedEmail) {
+		String askEmail = this.userTypes("/receberVagasAderentesAoMeuPerfil");
+		assertEquals(ASK_EMAIL, askEmail);
+		String answer = this.userTypes(typedEmail);
+		return answer;
+	}
+
+	/** The command ended without saving the chat: the token typed next is not taken. */
+	private void assertTheCommandEnded() {
+		String afterTheEnd = this.userTypes(TOKEN);
+		assertFalse(afterTheEnd, afterTheEnd.startsWith("Pronto!"));
+		assertFalse(JnEntityInstantMessengerUser.ENTITY.exists(this.instantMessengerUserKey(this.email)));
+	}
+
 	private void saveTheLoginToken() {
 		CcpJsonRepresentation loginToken = CcpOtherConstants.EMPTY_JSON
 				.put(JsEntityLoginToken.Fields.email, this.email)
 				.put(JnJsonCommonsFields.originalToken, TOKEN);
 		JsEntityLoginToken.ENTITY.save(loginToken);
+	}
+
+	private void savePassword(String owner) {
+		CcpJsonRepresentation password = CcpOtherConstants.EMPTY_JSON
+				.put(JsEntityLoginPassword.Fields.email, owner)
+				.put(JsEntityLoginPassword.Fields.password, PASSWORD);
+		JsEntityLoginPassword.ENTITY.save(password);
+		this.passwordEmails.add(owner);
 	}
 
 	private void saveResume(String owner) {

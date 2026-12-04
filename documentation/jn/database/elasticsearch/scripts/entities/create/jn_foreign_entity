@@ -1,0 +1,13 @@
+{
+	"mappings": {
+		"dynamic": "strict",
+		"properties": {
+			"foreignEntityName": {
+				"type": "keyword"
+			},
+			"configurationClass": {
+				"type": "keyword"
+			}
+		}
+	}
+}
