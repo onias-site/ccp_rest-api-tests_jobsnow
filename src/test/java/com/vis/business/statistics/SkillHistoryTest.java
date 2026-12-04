@@ -16,8 +16,9 @@ import com.vis.business.telegram.VisStatisSkillHistoryGroup;
 import com.vis.entities.VisEntityStatisSkillLineChart;
 
 /**
- * The whole history of the skills: the single group of {@code vis_statis_skill_history} sums the points of the line
- * charts of each skill, whatever their month, region and seniority, the most frequent skill first.
+ * The whole history of the skills: the group of {@code vis_statis_skill_history} sums the points of the line charts of
+ * each skill, whatever their month, region and seniority, the most frequent skill first; a second group of the same parent
+ * keeps the same totals as the counters of the chart of the screen Curiosities.
  */
 public class SkillHistoryTest {
 
@@ -27,6 +28,9 @@ public class SkillHistoryTest {
 
 	/** The parent id that the script 161 calculates for {"source": "telegram"}. */
 	private static final String TELEGRAM_PARENT_ID = "22368285a4cba5c286615b799a814b3ee7dae0a4";
+
+	/** The id of the group of the counters that the script 161 calculates. */
+	private static final String TELEGRAM_COUNTERS_GROUP_ID = "294598b45ea0309e9a30bb41e1bc942e4cab9914";
 
 	/** The id of the group that the script 161 calculates. */
 	private static final String TELEGRAM_GROUP_ID = "-6abb5395999fadbf17ee1b29f879b277e9238125";
@@ -52,7 +56,7 @@ public class SkillHistoryTest {
 		List<CcpBulkItem> items = group.getItems();
 
 		assertEquals(4, group.getSkillsCount());
-		assertEquals(1, items.size());
+		assertEquals(2, items.size());
 		CcpJsonRepresentation written = items.get(0).json;
 		assertEquals("vis_statis_skill_history", written.getAsString(JnEntityGrouper.Fields.parentName));
 		assertEquals("vis_statis_skill_line_chart", written.getAsString(JnEntityGrouper.Fields.childName));
@@ -62,6 +66,11 @@ public class SkillHistoryTest {
 				"{\"skill\":\"AWS\",\"total\":5.0}",
 				"{\"skill\":\"JAVA\",\"total\":5.0}",
 				"{\"skill\":\"SQL\",\"total\":5.0}"), children);
+
+		CcpJsonRepresentation counters = items.get(1).json;
+		assertEquals("vis_statis_skill_history", counters.getAsString(JnEntityGrouper.Fields.parentName));
+		assertEquals("vis_telegram_position", counters.getAsString(JnEntityGrouper.Fields.childName));
+		assertEquals(List.of("{\"AWS\":5.0,\"JAVA\":5.0,\"PYTHON\":7.0,\"SQL\":5.0}"), counters.getAsStringList(JnEntityGrouper.Fields.child));
 	}
 
 	/** The ids are the ones the script 161 calculates: the group written by it is the one the load rewrites. */
@@ -71,5 +80,6 @@ public class SkillHistoryTest {
 
 		assertEquals(TELEGRAM_PARENT_ID, items.get(0).json.getAsString(JnEntityGrouper.Fields.parentId));
 		assertEquals(TELEGRAM_GROUP_ID, items.get(0).id);
+		assertEquals(TELEGRAM_COUNTERS_GROUP_ID, items.get(1).id);
 	}
 }
