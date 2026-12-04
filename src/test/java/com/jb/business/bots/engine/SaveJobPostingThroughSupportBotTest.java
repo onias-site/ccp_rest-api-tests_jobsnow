@@ -817,8 +817,9 @@ public class SaveJobPostingThroughSupportBotTest {
 		String message = pieces.get(0);
 		System.out.println("MESSAGE WITH RESUMES:\n" + message);
 		// since 2026-11-27 the paragraph to the candidates is the header and the request to forward is the footer
-		assertTrue(message, message.startsWith("<b>Já pensou receber vagas no teu celular de imediato? Quer que enviemos o seu currículo a 2 mil rhs? Tudo grátis, só <a href=\"https://t.me/onias_site_user_prd_bot\">falar comigo</a></b>"));
-		assertTrue(message, message.contains("falar comigo</a></b>\nVaga &lt;Java&gt; &amp; Spring "));
+		assertTrue(message, message.startsWith("<b>Já pensou receber vagas no teu celular de imediato? Quer que enviemos o seu currículo a 2 mil rhs? Tudo grátis, só <a href=\"https://t.me/onias_site_user_prd_bot\">falar comigo</a>\n"
+				+ "Se não tens telegram, veja as vagas aderentes ao teu perfil <a href=\"https://onias.site/meus-dados/vagas?tab=posts\">aqui</a></b>"));
+		assertTrue(message, message.contains(">aqui</a></b>\nVaga &lt;Java&gt; &amp; Spring "));
 		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.\n"
 				+ "Esta vaga por exemplo encontrou 12 currículos (média CLT R$ 9.500,00, média PJ não informada, média de experiência 4,5 anos) "
 				+ "<a href=\"https://onias.site/curriculos/buscar?filtro=abc&email=" + SHARING_EMAIL + "\">Ver quais são estes currículos</a></b>\n\n"));
