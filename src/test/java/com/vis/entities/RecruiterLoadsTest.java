@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.junit.Test;
@@ -217,7 +218,15 @@ public class RecruiterLoadsTest {
 		List<CcpBulkItem> grouperItems = seed.stream().filter(item -> grouperName.equals(item.entity.getEntityMetaData().entityName)).filter(item -> item.operation == CcpBulkEntityOperationType.create).collect(Collectors.toList());
 		List<CcpBulkItem> groups = grouperItems.stream().filter(item -> domainGroupName.equals(item.json.getAsString(JnEntityGrouper.Fields.parentName))).collect(Collectors.toList());
 		List<CcpBulkItem> sourceCounters = grouperItems.stream().filter(item -> sourceCounterName.equals(item.json.getAsString(JnEntityGrouper.Fields.parentName))).collect(Collectors.toList());
-		assertEquals("the domain group and the counter of the sources (since 2026-11-17)", 2, grouperItems.size());
+		assertEquals("the domain group, the counter of the sources (since 2026-11-17) and the 3 counters of the domains (since 2026-12-04)", 5, grouperItems.size());
+		// the counters of the domains: jobsnow.com (2), jobsbrasil.com.br (1) and gmail.com as freelancer (1)
+		String domainCounterName = VisEntityVirtualRecruiterDomainCounter.ENTITY.getEntityMetaData().entityName;
+		Map<String, String> domainCounters = grouperItems.stream().filter(item -> domainCounterName.equals(item.json.getAsString(JnEntityGrouper.Fields.parentName)))
+				.collect(Collectors.toMap(item -> item.json.getInnerJson(JnEntityGrouper.Fields.parentJson).getAsString(VisEntityVirtualRecruiterDomainCounter.Fields.domain), item -> item.json.getAsStringList(JnEntityGrouper.Fields.child).get(0)));
+		assertEquals(3, domainCounters.size());
+		assertEquals(Long.valueOf(2), new CcpJsonRepresentation(domainCounters.get("jobsnow.com")).getAsLongNumber(new CcpFieldName("recruiters")));
+		assertEquals(Long.valueOf(1), new CcpJsonRepresentation(domainCounters.get("jobsbrasil.com.br")).getAsLongNumber(new CcpFieldName("recruiters")));
+		assertEquals(Long.valueOf(1), new CcpJsonRepresentation(domainCounters.get("freelancer")).getAsLongNumber(new CcpFieldName("recruiters")));
 		// the bulk goes around the decorator: the seed creates the counter of the sources whole, with every legacy recruiter
 		assertEquals(1, sourceCounters.size());
 		List<String> sourceCounterChildren = sourceCounters.get(0).json.getAsStringList(JnEntityGrouper.Fields.child);
