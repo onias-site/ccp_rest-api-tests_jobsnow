@@ -134,6 +134,29 @@ public class ClaimSuggestionTest {
 		assertFalse(suggestion.toString(), suggestion.containsAllFields(VisBusinessSuggestTheClaims.Fields.pjSuggestion));
 	}
 
+	/**
+	 * A resume with more skills than any other (here 150, all its own; in production, 135, on 2026-12-04): its own resume
+	 * no longer makes the set of the most covered skills the whole resume (which answered 422, more than the 100 skills
+	 * the search accepted, or nothing, since no other resume had them all); the set is the skill the others have.
+	 */
+	@Test
+	public void theOwnSkillsDoNotMakeTheSetOfTheMostCoveredSkills() {
+		this.saveTheResumes();
+		List<String> ownSkills = new ArrayList<>();
+		ownSkills.add(this.skill);
+		for (int index = 1; index < 150; index++) {
+			ownSkills.add("SOMENTEDONO" + index + "X" + this.run);
+		}
+		this.saveResume("dono", 21, 6, 20_000, 0, ownSkills);
+		ElasticsearchLocal.refresh("jn_grouper");
+
+		CcpJsonRepresentation suggestion = this.suggest(this.ownerOf("dono"), ownSkills, Arrays.asList(21), 6);
+
+		assertEquals(10_000L, (long) suggestion.getAsLongNumber(VisBusinessSuggestTheClaims.Fields.cltSuggestion));
+		assertEquals(1, (int) suggestion.getAsIntegerNumber(VisBusinessSuggestTheClaims.Fields.cltResumes));
+		assertEquals(15_000L, (long) suggestion.getAsLongNumber(VisBusinessSuggestTheClaims.Fields.pjSuggestion));
+	}
+
 	private String ownerOf(String who) {
 		String owner = "pretensao." + who + this.run + "@teste.com";
 		return owner;
@@ -193,8 +216,16 @@ public class ClaimSuggestionTest {
 	}
 
 	private void saveResume(String who, int ddd, int years, int clt, int pj) {
+		this.saveResume(who, ddd, years, clt, pj, Arrays.asList(this.skill));
+	}
+
+	private void saveResume(String who, int ddd, int years, int clt, int pj, List<String> skillNames) {
 		String owner = this.ownerOf(who);
-		String skillJson = "{\"skill\":\"" + this.skill + "\",\"word\":\"" + this.skill + "\",\"type\":\"skillsFromResume\",\"category\":\"skillsFromText\",\"parent\":[]}";
+		List<CcpJsonRepresentation> skills = new ArrayList<>();
+		for (String skillName : skillNames) {
+			String skillJson = "{\"skill\":\"" + skillName + "\",\"word\":\"" + skillName + "\",\"type\":\"skillsFromResume\",\"category\":\"skillsFromText\",\"parent\":[]}";
+			skills.add(new CcpJsonRepresentation(skillJson));
+		}
 		CcpJsonRepresentation resumeWithoutPj = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityResume.Fields.email, owner)
 				.put(VisEntityResume.Fields.ddd, Arrays.asList(ddd))
@@ -205,7 +236,7 @@ public class ClaimSuggestionTest {
 				.put(VisEntityResume.Fields.resumeType, 1)
 				.put(VisEntityResume.Fields.temporallyJobTime, 0)
 				.put(VisEntityResume.Fields.clt, clt)
-				.put(VisEntityResume.Fields.skill, Arrays.asList(new CcpJsonRepresentation(skillJson)))
+				.put(VisEntityResume.Fields.skill, skills)
 				.put(VisEntityResume.Fields.spokenLanguage, Arrays.asList(new CcpJsonRepresentation("{\"name\":\"Inglês\",\"level\":2,\"id\":0}")));
 		CcpJsonRepresentation resume = pj > 0 ? resumeWithoutPj.put(VisEntityResume.Fields.pj, pj) : resumeWithoutPj;
 		VisEntityResume.ENTITY.save(resume);
