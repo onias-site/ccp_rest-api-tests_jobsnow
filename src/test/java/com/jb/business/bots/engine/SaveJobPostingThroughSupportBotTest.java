@@ -290,9 +290,9 @@ public class SaveJobPostingThroughSupportBotTest {
 	}
 
 	/**
-	 * The ways to contact who is responsible for the job posting that /salvarVaga takes: a WhatsApp (its link or a number
-	 * told as WhatsApp), a link of a site or an e-mail; a bare phone number, or only links of Telegram and of the social
-	 * networks, are not one.
+	 * The ways to contact who is responsible for the job posting that /salvarVaga takes: a WhatsApp (its link, a number
+	 * told as WhatsApp or, since 2026-12-07, a Brazilian cell phone even when the text does not say WhatsApp), a link of a
+	 * site or an e-mail; a landline, or only links of Telegram and of the social networks, are not one.
 	 */
 	@Test
 	public void theContactOfTheJobPostingIsAWhatsAppALinkOrAnEmail() {
@@ -302,9 +302,15 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertEquals("https://empresa.com.br/vagas/123", VisTelegramContact.findEmailLinkOrWhatsApp("Inscreva-se em https://empresa.com.br/vagas/123."));
 		assertEquals("www.empresa.com.br/carreiras", VisTelegramContact.findEmailLinkOrWhatsApp("Inscrições: www.empresa.com.br/carreiras"));
 		assertEquals("rh@empresa.com.br", VisTelegramContact.findEmailLinkOrWhatsApp("Currículos para rh@empresa.com.br"));
-		assertEquals("", VisTelegramContact.findEmailLinkOrWhatsApp("Ligue para (11) 98765-4321."));
+		assertEquals("11987654321", VisTelegramContact.findEmailLinkOrWhatsApp("Ligue para (11) 98765-4321."));
+		assertEquals("11982756522", VisTelegramContact.findEmailLinkOrWhatsApp("Interessados enviar currículo para o 11982756522 / Todo início do processo será por lá."));
+		assertEquals("11982756522", VisTelegramContact.findEmailLinkOrWhatsApp("Interessados enviar currículo para o telefone 11 982756522"));
+		assertEquals("11945552708", VisTelegramContact.findEmailLinkOrWhatsApp("Mande seu currículo para o número: 11 94555-2708"));
+		assertEquals("5511987654321", VisTelegramContact.findEmailLinkOrWhatsApp("Currículos: +55 (11) 98765-4321"));
+		assertEquals("", VisTelegramContact.findEmailLinkOrWhatsApp("Ligue para (11) 3333-4444."));
 		assertEquals("", VisTelegramContact.findEmailLinkOrWhatsApp("Siga https://t.me/vagas e https://instagram.com/empresa"));
 		assertEquals("11987654321", VisTelegramContact.find("Ligue para (11) 98765-4321."));
+		assertEquals("1133334444", VisTelegramContact.find("Ligue para (11) 3333-4444."));
 	}
 
 	/**
