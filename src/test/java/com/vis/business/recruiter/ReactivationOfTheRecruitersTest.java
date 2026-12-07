@@ -30,7 +30,7 @@ import com.vis.entities.VisEntityRecruiter;
 import com.vis.entities.VisEntityRecruiterUnsubscribed;
 
 /**
- * The reactivation of the recruiters of the 9th and the 24th ({@link VisBusinessReactivateRecruitersNotUnsubscribedNorSuppressed}):
+ * The reactivation of the recruiters of the 8th, the 18th and the 28th ({@link VisBusinessReactivateRecruitersNotUnsubscribedNorSuppressed}):
  * an inactive recruiter goes back to {@code vis_recruiter}, unless unsubscribed or suppressed. The run is restricted to the
  * recruiters of the test.
  */
