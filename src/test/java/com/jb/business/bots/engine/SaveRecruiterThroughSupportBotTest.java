@@ -135,6 +135,21 @@ public class SaveRecruiterThroughSupportBotTest {
 		assertEquals("empresateste.com.br", saved.getAsString(VisEntityRecruiter.Fields.domain));
 	}
 
+	/**
+	 * The e-mail written in the styled letters of the LinkedIn posts (since 2026-12-08) is saved with plain letters: the
+	 * same normalization serves the confirmations, /excluirRh and the e-mail typed in /salvarVaga.
+	 */
+	@Test
+	public void anEmailInStyledLettersIsSavedWithPlainLetters() {
+		String typed = SaveJobPostingThroughSupportBotTest.styled(this.recruiter);
+		String reply = this.operatorTypes("/salvarRh " + typed);
+
+		assertEquals("O recrutador " + this.recruiter + " foi cadastrado.", reply);
+		CcpJsonRepresentation saved = VisEntityRecruiter.ENTITY.getOneById(this.recruiterKey());
+		assertEquals(this.recruiter, saved.getAsString(VisEntityRecruiter.Fields.email));
+		assertEquals("empresateste.com.br", saved.getAsString(VisEntityRecruiter.Fields.domain));
+	}
+
 	/** The name in Portuguese runs the same command. */
 	@Test
 	public void theNameInPortugueseSavesTheRecruiter() {

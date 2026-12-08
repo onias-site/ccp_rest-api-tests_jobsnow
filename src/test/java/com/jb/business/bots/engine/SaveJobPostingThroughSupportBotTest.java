@@ -338,6 +338,23 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertFalse("/sair ends the loop", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
 	}
 
+	/**
+	 * A text written in the styled letters of the LinkedIn posts (since 2026-12-08) is saved with plain letters: the
+	 * contact (a WhatsApp in styled digits) is found and the id is the one of the plain text.
+	 */
+	@Test
+	public void aTextInStyledLettersIsSavedWithPlainLetters() {
+		String text = this.textWithSkills();
+		this.operatorTypes("/salvarVaga");
+
+		String reply = this.operatorTypes(styled(text));
+
+		this.savedJobPostings.add(this.keyOf(text));
+		assertTrue(reply, reply.startsWith("A vaga foi recebida."));
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(text));
+		assertEquals(text, saved.getAsString(VisEntityJobPosting.Fields.description));
+	}
+
 	private static final String NEXT_JOB_POSTING = "\n\nEnvie a próxima vaga ou digite /sair para encerrar.";
 
 	/**
@@ -1545,5 +1562,28 @@ public class SaveJobPostingThroughSupportBotTest {
 		CcpJsonRepresentation reply = TELEGRAM.lastMessageFor(SUPPORT_CHAT);
 		String replyText = reply.getAsString(JnJsonCommonsFields.message);
 		return replyText;
+	}
+
+	/**
+	 * The text written in the bold sans-serif letters and digits of the LinkedIn posts (Unicode block of the mathematical
+	 * alphanumeric symbols); the other characters are kept.
+	 */
+	static String styled(String text) {
+		StringBuilder styledText = new StringBuilder();
+		text.codePoints().forEach(codePoint -> styledText.appendCodePoint(styledCodePoint(codePoint)));
+		return styledText.toString();
+	}
+
+	private static int styledCodePoint(int codePoint) {
+		if (codePoint >= 'A' && codePoint <= 'Z') {
+			return 0x1D5D4 + codePoint - 'A';
+		}
+		if (codePoint >= 'a' && codePoint <= 'z') {
+			return 0x1D5EE + codePoint - 'a';
+		}
+		if (codePoint >= '0' && codePoint <= '9') {
+			return 0x1D7EC + codePoint - '0';
+		}
+		return codePoint;
 	}
 }
