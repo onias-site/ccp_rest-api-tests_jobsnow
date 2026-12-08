@@ -32,7 +32,9 @@ import com.ccp.implementations.password.mindrot.CcpMindrotPasswordHandler;
 import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.jb.entities.JbEntityBot;
+import com.ccp.especifications.email.CcpEmailSuppressionList;
 import com.jb.entities.JbEntityBotCommandStepSession;
+import com.jn.entities.JnEntityEmailSuppressed;
 import com.jn.entities.JnEntityBotCommand;
 import com.jn.entities.JnEntityBotCommandName;
 import com.jn.entities.JnEntityBotCommandStep;
@@ -118,6 +120,12 @@ public class SaveRecruiterThroughSupportBotTest {
 		VisEntityRecruiterUnsubscribed.ENTITY.delete(this.unsubscribedKey());
 	}
 
+	private CcpJsonRepresentation sessionKey() {
+		return CcpOtherConstants.EMPTY_JSON
+				.put(JnJsonInstantMessengerFields.botName, JbBotType.support)
+				.put(JnJsonInstantMessengerFields.chatId, SUPPORT_CHAT);
+	}
+
 	private CcpJsonRepresentation recruiterKey() {
 		return CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, this.recruiter);
 	}
@@ -141,13 +149,65 @@ public class SaveRecruiterThroughSupportBotTest {
 	 */
 	@Test
 	public void anEmailInStyledLettersIsSavedWithPlainLetters() {
-		String typed = SaveJobPostingThroughSupportBotTest.styled(this.recruiter);
+		String typed = StyledLetters.of(this.recruiter);
 		String reply = this.operatorTypes("/salvarRh " + typed);
 
 		assertEquals("O recrutador " + this.recruiter + " foi cadastrado.", reply);
 		CcpJsonRepresentation saved = VisEntityRecruiter.ENTITY.getOneById(this.recruiterKey());
 		assertEquals(this.recruiter, saved.getAsString(VisEntityRecruiter.Fields.email));
 		assertEquals("empresateste.com.br", saved.getAsString(VisEntityRecruiter.Fields.domain));
+	}
+
+	/**
+	 * An e-mail suppressed by the e-mail provider (jn_email_suppressed) is not saved (since 2026-12-08): the operator is
+	 * told why and the session ends.
+	 */
+	@Test
+	public void aSuppressedEmailIsNotSaved() {
+		CcpJsonRepresentation suppression = this.suppressTheRecruiter();
+		try {
+			String reply = this.operatorTypes("/salvarRh " + this.recruiter);
+
+			assertEquals("O e-mail " + this.recruiter + " está na lista de supressão do provedor de e-mail (bounce, spam ou endereço inválido). Nenhum recrutador foi cadastrado.", reply);
+			assertFalse(VisEntityRecruiter.ENTITY.exists(this.recruiterKey()));
+			assertFalse(VisEntityRecruiter.ENTITY.getTwinEntity().exists(this.recruiterKey()));
+			assertFalse("the session ends", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
+		} finally {
+			JnEntityEmailSuppressed.ENTITY.delete(suppression);
+		}
+	}
+
+	/**
+	 * An e-mail unsubscribed from the e-mail of resumes is not saved (since 2026-12-08), and an inactive recruiter who
+	 * unsubscribed is not offered the reactivation.
+	 */
+	@Test
+	public void anUnsubscribedEmailIsNeitherSavedNorReactivated() {
+		VisEntityRecruiterUnsubscribed.ENTITY.save(this.unsubscribedKey());
+
+		String reply = this.operatorTypes("/salvarRh " + this.recruiter);
+
+		assertEquals("O e-mail " + this.recruiter + " pediu para deixar de receber o e-mail de currículos. Nenhum recrutador foi cadastrado.", reply);
+		assertFalse(VisEntityRecruiter.ENTITY.exists(this.recruiterKey()));
+
+		CcpJsonRepresentation recruiterInput = this.recruiterKey().put(VisEntityRecruiter.Fields.source, VisEntityRecruiter.Sources.support.name());
+		CcpJsonRepresentation inactive = VisBusinessPrepareRecruiter.INSTANCE.execute(recruiterInput);
+		VisEntityRecruiter.ENTITY.getTwinEntity().save(inactive);
+
+		String replyToTheInactive = this.operatorTypes("/salvarRh " + this.recruiter);
+
+		assertEquals("O e-mail " + this.recruiter + " pediu para deixar de receber o e-mail de currículos. Nenhum recrutador foi cadastrado.", replyToTheInactive);
+		assertFalse(VisEntityRecruiter.ENTITY.exists(this.recruiterKey()));
+		assertTrue("stays inactive", VisEntityRecruiter.ENTITY.getTwinEntity().exists(this.recruiterKey()));
+	}
+
+	private CcpJsonRepresentation suppressTheRecruiter() {
+		CcpJsonRepresentation suppression = CcpOtherConstants.EMPTY_JSON
+				.put(JnEntityEmailSuppressed.Fields.email, this.recruiter)
+				.put(JnEntityEmailSuppressed.Fields.suppressionList, CcpEmailSuppressionList.bounces.name())
+				.put(JnEntityEmailSuppressed.Fields.created, System.currentTimeMillis() / 1000);
+		JnEntityEmailSuppressed.ENTITY.save(suppression);
+		return CcpOtherConstants.EMPTY_JSON.put(JnEntityEmailSuppressed.Fields.email, this.recruiter);
 	}
 
 	/** The name in Portuguese runs the same command. */
@@ -229,21 +289,6 @@ public class SaveRecruiterThroughSupportBotTest {
 		assertEquals(VisEntityRecruiter.Sources.support.name(), stored.getAsString(VisEntityRecruiter.Fields.source));
 		CcpJsonRepresentation signUpReturn = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiterSignUpReturn.Fields.email, this.recruiter);
 		assertTrue(VisEntityRecruiterSignUpReturn.ENTITY.exists(signUpReturn));
-	}
-
-	/** The reactivation of an unsubscribed recruiter also takes them out of the unsubscribed ones. */
-	@Test
-	public void theReactivationRemovesTheUnsubscription() {
-		this.saveAnInactiveRecruiterFromLogin();
-		VisEntityRecruiterUnsubscribed.ENTITY.save(this.unsubscribedKey());
-		assertTrue(VisEntityRecruiterUnsubscribed.ENTITY.exists(this.unsubscribedKey()));
-		this.operatorTypes("/saveRecruiter " + this.recruiter);
-
-		String reply = this.operatorTypes("Sim");
-
-		assertEquals("O recrutador " + this.recruiter + " estava inativo e foi reativado, agora com a origem support.", reply);
-		assertTrue(VisEntityRecruiter.ENTITY.exists(this.recruiterKey()));
-		assertFalse(VisEntityRecruiterUnsubscribed.ENTITY.exists(this.unsubscribedKey()));
 	}
 
 	/** "Não" keeps the recruiter inactive, with the source they had. */

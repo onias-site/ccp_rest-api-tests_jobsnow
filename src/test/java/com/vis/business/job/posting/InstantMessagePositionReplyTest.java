@@ -236,8 +236,8 @@ public class InstantMessagePositionReplyTest {
 
 	/**
 	 * The e-mails found in a job posting of a group go through the same rules between recruiter and resume of every other
-	 * e-mail of resumes (since 2026-11-28): who unsubscribed receives nothing, the other address of the text receives
-	 * the list.
+	 * e-mail of resumes (since 2026-11-28): who unsubscribed receives nothing (and, since 2026-12-08, is not registered
+	 * as a recruiter by the text), the other address of the text receives the list.
 	 */
 	@Test
 	public void theRecruitersOfAJobPostingOfAGroupFollowTheRulesOfEveryEmailOfResumes() {
@@ -253,7 +253,7 @@ public class InstantMessagePositionReplyTest {
 			List<CcpJsonRepresentation> answers = TELEGRAM.sentTo(GROUP_CHAT);
 			String message = answers.get(0).getAsString(JnJsonCommonsFields.message);
 			this.linkOf(message);
-			assertTrue("the text registers the recruiter", VisEntityRecruiter.ENTITY.exists(unsubscribedKey));
+			assertFalse("the text does not register who unsubscribed", VisEntityRecruiter.ENTITY.exists(unsubscribedKey));
 			assertFalse("no list of resumes to who unsubscribed", VisEntityRecruiterResumes.ENTITY.exists(unsubscribedKey));
 			assertTrue("the other address of the text receives the list", VisEntityRecruiterResumes.ENTITY.exists(otherKey));
 		} finally {

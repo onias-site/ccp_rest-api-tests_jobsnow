@@ -48,7 +48,9 @@ import com.ccp.implementations.password.mindrot.CcpMindrotPasswordHandler;
 import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.jb.entities.JbEntityBot;
+import com.ccp.especifications.email.CcpEmailSuppressionList;
 import com.jb.entities.JbEntityBotCommandStepSession;
+import com.jn.entities.JnEntityEmailSuppressed;
 import com.jn.entities.JnEntityBotCommand;
 import com.jn.entities.JnEntityBotCommandName;
 import com.jn.entities.JnEntityBotCommandStep;
@@ -347,7 +349,7 @@ public class SaveJobPostingThroughSupportBotTest {
 		String text = this.textWithSkills();
 		this.operatorTypes("/salvarVaga");
 
-		String reply = this.operatorTypes(styled(text));
+		String reply = this.operatorTypes(StyledLetters.of(text));
 
 		this.savedJobPostings.add(this.keyOf(text));
 		assertTrue(reply, reply.startsWith("A vaga foi recebida."));
@@ -380,6 +382,66 @@ public class SaveJobPostingThroughSupportBotTest {
 		this.savedJobPostings.add(this.keyOf(text));
 		assertTrue(nextReply, nextReply.startsWith("A vaga foi recebida."));
 		assertTrue(VisEntityJobPosting.ENTITY.exists(this.keyOf(text)));
+	}
+
+	/**
+	 * A text that is only an e-mail suppressed or unsubscribed (since 2026-12-08) is refused by /salvarRh: its reply goes
+	 * with the question of the next job posting and the session stays in the step of the text.
+	 */
+	@Test
+	public void aTextThatIsOnlyABlockedEmailIsRefusedAndGoesBackToTheJobPostings() {
+		String suppressedEmail = "suprimido.rh." + this.run + "@empresateste.com.br";
+		String unsubscribedEmail = "descadastrado.rh." + this.run + "@empresateste.com.br";
+		this.recruiterEmails.add(suppressedEmail);
+		this.recruiterEmails.add(unsubscribedEmail);
+		CcpJsonRepresentation suppression = suppress(suppressedEmail);
+		CcpJsonRepresentation unsubscription = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiterUnsubscribed.Fields.email, unsubscribedEmail);
+		VisEntityRecruiterUnsubscribed.ENTITY.save(unsubscription);
+		try {
+			this.operatorTypes("/salvarVaga");
+
+			String suppressedReply = this.operatorTypes(suppressedEmail);
+			String unsubscribedReply = this.operatorTypes(unsubscribedEmail);
+
+			assertEquals("O e-mail " + suppressedEmail + " está na lista de supressão do provedor de e-mail (bounce, spam ou endereço inválido). Nenhum recrutador foi cadastrado." + NEXT_JOB_POSTING, suppressedReply);
+			assertEquals("O e-mail " + unsubscribedEmail + " pediu para deixar de receber o e-mail de currículos. Nenhum recrutador foi cadastrado." + NEXT_JOB_POSTING, unsubscribedReply);
+			CcpJsonRepresentation suppressedKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, suppressedEmail);
+			CcpJsonRepresentation unsubscribedKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, unsubscribedEmail);
+			assertFalse(VisEntityRecruiter.ENTITY.exists(suppressedKey));
+			assertFalse(VisEntityRecruiter.ENTITY.exists(unsubscribedKey));
+			assertTrue("the session stays in the step of the text", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
+		} finally {
+			JnEntityEmailSuppressed.ENTITY.delete(suppression);
+			VisEntityRecruiterUnsubscribed.ENTITY.delete(unsubscription);
+		}
+	}
+
+	/** A text whose e-mail is suppressed by the e-mail provider (since 2026-12-08) does not make it a recruiter. */
+	@Test
+	public void aSuppressedEmailOfTheTextIsNotRegistered() {
+		String recruiterEmail = "suprimido." + this.run + "@empresa-exemplo.com.br";
+		this.recruiterEmails.add(recruiterEmail);
+		CcpJsonRepresentation suppression = suppress(recruiterEmail);
+		try {
+			String text = "Vaga " + this.run + " de pessoa desenvolvedora com Java, SQL e Git, contrato CLT, envie o curriculo para " + recruiterEmail + " ainda hoje.";
+			this.operatorTypes("/salvarVaga");
+			this.operatorTypes(text);
+			this.savedJobPostings.add(this.keyOf(text));
+			assertTrue("the job posting is saved", VisEntityJobPosting.ENTITY.exists(this.keyOf(text)));
+			CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
+			assertFalse("the suppressed e-mail is not registered", VisEntityRecruiter.ENTITY.exists(recruiterKey));
+		} finally {
+			JnEntityEmailSuppressed.ENTITY.delete(suppression);
+		}
+	}
+
+	private static CcpJsonRepresentation suppress(String email) {
+		CcpJsonRepresentation suppression = CcpOtherConstants.EMPTY_JSON
+				.put(JnEntityEmailSuppressed.Fields.email, email)
+				.put(JnEntityEmailSuppressed.Fields.suppressionList, CcpEmailSuppressionList.bounces.name())
+				.put(JnEntityEmailSuppressed.Fields.created, System.currentTimeMillis() / 1000);
+		JnEntityEmailSuppressed.ENTITY.save(suppression);
+		return CcpOtherConstants.EMPTY_JSON.put(JnEntityEmailSuppressed.Fields.email, email);
 	}
 
 	/**
@@ -1434,9 +1496,12 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertEquals("the list of yesterday does not count as the e-mail of today", 2, this.emailsTo(recruiterEmail).size());
 	}
 
-	/** A recruiter who unsubscribed gets no e-mail of a job posting, even when registered by its text (since 2026-11-27). */
+	/**
+	 * A recruiter who unsubscribed gets no e-mail of a job posting (since 2026-11-27), and since 2026-12-08 is not
+	 * registered by its text either.
+	 */
 	@Test
-	public void anUnsubscribedRecruiterGetsNoEmailOfTheJobPosting() {
+	public void anUnsubscribedRecruiterIsNotRegisteredNorGetsTheEmailOfTheJobPosting() {
 		String recruiterEmail = "descadastrado." + this.run + "@empresa-exemplo.com.br";
 		this.recruiterEmails.add(recruiterEmail);
 		CcpJsonRepresentation unsubscription = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiterUnsubscribed.Fields.email, recruiterEmail);
@@ -1449,7 +1514,7 @@ public class SaveJobPostingThroughSupportBotTest {
 			this.savedJobPostings.add(this.keyOf(text));
 			assertTrue("the job posting is saved", VisEntityJobPosting.ENTITY.exists(this.keyOf(text)));
 			CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
-			assertTrue("the text registers the recruiter", VisEntityRecruiter.ENTITY.exists(recruiterKey));
+			assertFalse("the text does not register who unsubscribed", VisEntityRecruiter.ENTITY.exists(recruiterKey));
 			assertEquals("no e-mail to who unsubscribed", 0, this.emailsTo(recruiterEmail).size());
 			assertFalse(VisEntityRecruiterResumes.ENTITY.exists(recruiterKey));
 		} finally {
@@ -1562,28 +1627,5 @@ public class SaveJobPostingThroughSupportBotTest {
 		CcpJsonRepresentation reply = TELEGRAM.lastMessageFor(SUPPORT_CHAT);
 		String replyText = reply.getAsString(JnJsonCommonsFields.message);
 		return replyText;
-	}
-
-	/**
-	 * The text written in the bold sans-serif letters and digits of the LinkedIn posts (Unicode block of the mathematical
-	 * alphanumeric symbols); the other characters are kept.
-	 */
-	static String styled(String text) {
-		StringBuilder styledText = new StringBuilder();
-		text.codePoints().forEach(codePoint -> styledText.appendCodePoint(styledCodePoint(codePoint)));
-		return styledText.toString();
-	}
-
-	private static int styledCodePoint(int codePoint) {
-		if (codePoint >= 'A' && codePoint <= 'Z') {
-			return 0x1D5D4 + codePoint - 'A';
-		}
-		if (codePoint >= 'a' && codePoint <= 'z') {
-			return 0x1D5EE + codePoint - 'a';
-		}
-		if (codePoint >= '0' && codePoint <= '9') {
-			return 0x1D7EC + codePoint - '0';
-		}
-		return codePoint;
 	}
 }
