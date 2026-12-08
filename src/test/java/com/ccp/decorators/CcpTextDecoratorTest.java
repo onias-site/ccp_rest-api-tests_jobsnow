@@ -57,6 +57,27 @@ public class CcpTextDecoratorTest {
 		assertTrue(t.stripAccents().content.contains("#"));
 	}
 
+	// ── replaceStyledLettersByPlainOnes ───────────────────────────────────────
+
+	@Test
+	public void replaceStyledLettersByPlainOnesTurnsTheMathematicalAlphabetsIntoPlainLettersTest() {
+		CcpTextDecorator t = new CcpStringDecorator("Consultor 𝐒𝐨𝐩𝐡𝐢𝐬, 𝗝𝗮𝘃𝗮 e 𝘚𝘘𝘓 𝟭𝟬𝟬% remoto").text();
+		assertEquals("Consultor Sophis, Java e SQL 100% remoto", t.replaceStyledLettersByPlainOnes().content);
+	}
+
+	@Test
+	public void replaceStyledLettersByPlainOnesTurnsTheCircledAndFullwidthLettersIntoPlainLettersTest() {
+		CcpTextDecorator t = new CcpStringDecorator("ⓈⒶⓅ e ｊａｖａ").text();
+		assertEquals("SAP e java", t.replaceStyledLettersByPlainOnes().content);
+	}
+
+	@Test
+	public void replaceStyledLettersByPlainOnesKeepsTheOtherCharactersTest() {
+		String original = "Java™ ação m² 🚀 #vaga";
+		CcpTextDecorator t = new CcpStringDecorator(original).text();
+		assertEquals(original, t.replaceStyledLettersByPlainOnes().content);
+	}
+
 	// ── getPieces ─────────────────────────────────────────────────────────────
 
 	@Test

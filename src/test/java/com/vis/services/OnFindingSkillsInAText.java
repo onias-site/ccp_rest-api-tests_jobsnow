@@ -24,7 +24,8 @@ import com.vis.json.fields.validation.VisJsonCommonsFields;
  * resume and the load of the positions of Telegram), apart from where the words of the skills come from: here they come
  * from a fixed catalog, so no index is read.
  * <ul>
- * <li>the text is read in upper case; an empty text finds nothing;</li>
+ * <li>the text is read in upper case, the styled letters of the LinkedIn posts ({@code 𝐉𝐚𝐯𝐚}, {@code Ⓢ}) as plain ones
+ * (since 2026-12-08); an empty text finds nothing;</li>
  * <li>a word of 7 characters or more is found anywhere in the text, unless it is a part of a longer skill word also
  * found;</li>
  * <li>a shorter word is found only as a whole word; inside another word it is discarded as {@code isPieceOfOtherWord};</li>
@@ -122,6 +123,13 @@ public class OnFindingSkillsInAText {
 		List<String> names = this.chosen(this.find("Developer with java and scrum"));
 
 		assertEquals(Arrays.asList("JAVA", "SCRUM"), names);
+	}
+
+	@Test
+	public void theStyledLettersOfTheLinkedinPostsAreReadAsPlainLetters() {
+		List<String> names = this.chosen(this.find("Consultor 𝐉𝐚𝐯𝐚 com 𝗦𝗽𝗿𝗶𝗻𝗴 e ⓈⒶⓅ"));
+
+		assertEquals(Arrays.asList("SAP", "JAVA", "SPRING"), names);
 	}
 
 	@Test
