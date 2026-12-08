@@ -7,6 +7,7 @@ import com.ccp.flow.CcpErrorFlowDisturb;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotEquals;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -64,6 +65,7 @@ import com.vis.business.job.posting.VisBusinessFindTheMostCoveredSkills;
 import com.vis.business.job.posting.VisBusinessJobPostingsOfTheResume;
 import com.vis.business.job.posting.VisBusinessSaveTheResumeFilterOfTheJobPosting;
 import com.vis.business.resume.filter.VisBusinessCountTheResumesOfTheFilter;
+import com.vis.business.resume.filter.VisBusinessGetTheResumeFilter;
 import com.vis.business.job.posting.VisBusinessJobPostingPublishingMessage;
 import com.vis.business.job.posting.VisBusinessPublishJobPostingsOfTheMinute;
 import com.vis.business.job.posting.VisBusinessChooseThePublishingMinuteOfTheJobPosting;
@@ -668,6 +670,57 @@ public class SaveJobPostingThroughSupportBotTest {
 	}
 
 	/**
+	 * Job postings with the same skills and different contacts are both saved (since 2026-12-08): the text is shared under
+	 * the id of the filters followed by _ and the hash of the contact, so each one has its own link; the screen opened with
+	 * either link reads the same filters and the text of its own job posting.
+	 */
+	@Test
+	public void jobPostingsWithTheSameSkillsAndDifferentContactsAreBothSaved() {
+		String firstText = this.textWithSkills();
+		String secondText = firstText.replace("WhatsApp (11) 98765-4321.", "Curriculos para vagas" + this.run + "@empresa.com.br.");
+		this.operatorTypes("/salvarVaga");
+		this.operatorTypes(firstText);
+		this.savedJobPostings.add(this.keyOf(firstText));
+		this.operatorTypes(secondText);
+		this.savedJobPostings.add(this.keyOf(secondText));
+		assertTrue("the first job posting is saved", VisEntityJobPosting.ENTITY.exists(this.keyOf(firstText)));
+		assertTrue("another contact, the second job posting is saved too", VisEntityJobPosting.ENTITY.exists(this.keyOf(secondText)));
+
+		String firstId = this.filterIdOfTheLink(firstText);
+		String secondId = this.filterIdOfTheLink(secondText);
+		assertTrue(firstId, firstId.contains("_"));
+		assertTrue(secondId, secondId.contains("_"));
+		String filtersOfTheFirst = firstId.split("_")[0];
+		String filtersOfTheSecond = secondId.split("_")[0];
+		assertEquals("the same filters", filtersOfTheFirst, filtersOfTheSecond);
+		assertNotEquals("each contact has its own link", firstId, secondId);
+
+		// the screen, opened with each link, reads the filters by the part before the _ and the text of its job posting
+		CcpJsonRepresentation ofTheFirst = this.filtersOfTheLink(firstId);
+		CcpJsonRepresentation ofTheSecond = this.filtersOfTheLink(secondId);
+		assertEquals(firstText, ofTheFirst.getAsString(VisEntityResumeFilterDescription.Fields.description));
+		assertEquals(secondText, ofTheSecond.getAsString(VisEntityResumeFilterDescription.Fields.description));
+		CcpJsonRepresentation filtersWithoutTheText = ofTheFirst.removeFields(VisEntityResumeFilterDescription.Fields.description);
+		CcpJsonRepresentation filtersAlone = VisBusinessGetTheResumeFilter.INSTANCE.execute(CcpOtherConstants.EMPTY_JSON.put(VisBusinessGetTheResumeFilter.Fields.id, filtersOfTheFirst));
+		assertEquals("the filters of the link are the ones of the search", filtersAlone, filtersWithoutTheText);
+	}
+
+	private String filterIdOfTheLink(String text) {
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(text));
+		String link = saved.getAsString(VisEntityJobPosting.Fields.linkToShowResumes);
+		String filterId = link.substring(link.indexOf("filtro=") + "filtro=".length(), link.indexOf("&email="));
+		return filterId;
+	}
+
+	private CcpJsonRepresentation filtersOfTheLink(String filterId) {
+		CcpJsonRepresentation json = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessGetTheResumeFilter.Fields.id, filterId)
+				.put(VisBusinessGetTheResumeFilter.Fields.email, SHARING_EMAIL);
+		CcpJsonRepresentation filters = VisBusinessGetTheResumeFilter.INSTANCE.execute(json);
+		return filters;
+	}
+
+	/**
 	 * The crossing of the groups of the skills: the largest set of the skills of the text that some resume has. One
 	 * resume has three of them, another two, a third only one that the others do not have: the answer is the three of the
 	 * first, in the order of the text; a skill no resume has is left out.
@@ -1170,7 +1223,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		CcpJsonRepresentation withTheSkills = skillsOfTheText.put(VisEntityJobPosting.Fields.description, text);
 		CcpJsonRepresentation withThePossibleSkills = VisBusinessFindTheMostCoveredSkills.INSTANCE.execute(withTheSkills);
 		CcpJsonRepresentation withTheFilter = VisBusinessSaveTheResumeFilterOfTheJobPosting.INSTANCE.execute(withThePossibleSkills);
-		String filterId = withTheFilter.getAsString(VisBusinessSaveTheResumeFilterOfTheJobPosting.Fields.filterId);
+		// the id of the shared text has, after the id of the filters, _ and the hash of the contact (since 2026-12-08)
+		String filterId = withTheFilter.getAsString(VisBusinessSaveTheResumeFilterOfTheJobPosting.Fields.filterId).split("_")[0];
 		VisBusinessCountTheResumesOfTheFilter.getCache(filterId).delete();
 		this.operatorTypes("/saveJobPosting");
 		this.operatorTypes(text);
@@ -1226,7 +1280,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		CcpJsonRepresentation withTheSkills = skillsOfTheText.put(VisEntityJobPosting.Fields.description, text);
 		CcpJsonRepresentation withThePossibleSkills = VisBusinessFindTheMostCoveredSkills.INSTANCE.execute(withTheSkills);
 		CcpJsonRepresentation withTheFilter = VisBusinessSaveTheResumeFilterOfTheJobPosting.INSTANCE.execute(withThePossibleSkills);
-		String filterId = withTheFilter.getAsString(VisBusinessSaveTheResumeFilterOfTheJobPosting.Fields.filterId);
+		// the id of the shared text has, after the id of the filters, _ and the hash of the contact (since 2026-12-08)
+		String filterId = withTheFilter.getAsString(VisBusinessSaveTheResumeFilterOfTheJobPosting.Fields.filterId).split("_")[0];
 		VisBusinessCountTheResumesOfTheFilter.getCache(filterId).delete();
 		this.operatorTypes("/saveJobPosting");
 		this.operatorTypes(text);
