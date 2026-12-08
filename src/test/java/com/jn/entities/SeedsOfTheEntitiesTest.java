@@ -185,7 +185,7 @@ public class SeedsOfTheEntitiesTest {
 		visCommands.addAll(this.commandsSeededBy(VisEntitySkillFixHierarchyPending.INSTANCE));
 		visCommands.addAll(this.commandsSeededBy(JnEntityCommandNotAllowedToUser.INSTANCE));
 		visCommands.sort(null);
-		assertEquals(Arrays.asList("allowCommandToUser", "fixSkillHierarchy", "ignoredUsers", "reviewSkillSuggestion"), visCommands);
+		assertEquals(Arrays.asList("allowCommandToUser", "changeSkillHierarchy", "fixSkillHierarchy", "ignoredUsers", "reviewSkillSuggestion", "saveSkill"), visCommands);
 	}
 
 	/**

@@ -12,14 +12,15 @@ import org.junit.Test;
 
 /**
  * Finding 49, corrected in 2026-10-22: the e-mail filter and the session filter of the vis API (port 8081, which must be
- * up) cover the routes of the positions, {@code recruiters/{email}/positions/{title}}. Until then they covered
+ * up) cover the routes of the positions, {@code recruiter/{email}/positions} (until the screen My Recruitment - Positions,
+ * {@code recruiters/{email}/positions/{title}}). Until then they covered
  * {@code /recruiter/*} (no "s") and a {@code /position/*} that no controller serves, so a request reached the controller
  * with no login and with any text in place of the e-mail (it answered 500).
  */
 public class VisSessionFilterPathsTest {
 
 	private HttpResponse<String> post(String email, String sessionToken) throws Exception {
-		URI uri = URI.create("http://localhost:8081/recruiters/" + email + "/positions/developer");
+		URI uri = URI.create("http://localhost:8081/recruiter/" + email + "/positions");
 		HttpRequest request = HttpRequest.newBuilder(uri)
 				.header("Content-Type", "application/json")
 				.header("sessionToken", sessionToken)

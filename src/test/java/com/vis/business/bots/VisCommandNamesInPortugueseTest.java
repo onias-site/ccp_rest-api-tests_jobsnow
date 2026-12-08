@@ -23,6 +23,8 @@ public class VisCommandNamesInPortugueseTest {
 		expected.put(VisCommandNamesInPortuguese.saveJobPosting, "salvarVaga");
 		expected.put(VisCommandNamesInPortuguese.deleteRecruiter, "excluirRh");
 		expected.put(VisCommandNamesInPortuguese.receiveMessages, "receberVagasAderentesAoMeuPerfil");
+		expected.put(VisCommandNamesInPortuguese.saveSkill, "salvarHabilidade");
+		expected.put(VisCommandNamesInPortuguese.changeSkillHierarchy, "alterarHierarquiaDeHabilidades");
 
 		Map<VisCommandNamesInPortuguese, String> actual = new LinkedHashMap<>();
 		for (VisCommandNamesInPortuguese command : VisCommandNamesInPortuguese.values()) {
