@@ -168,7 +168,14 @@ public class ResumeViewsTotalsTest {
 	}
 
 	private static void saveResume(String candidate, String linkedin) {
-		CcpJsonRepresentation skill = new CcpJsonRepresentation("{\"skill\":\"JAVA\",\"word\":\"JAVA\",\"type\":\"skillsFromResume\",\"category\":\"skillsFromText\",\"parent\":[]}");
+		saveResumeWithSkills(candidate, linkedin, "JAVA");
+	}
+
+	private static void saveResumeWithSkills(String candidate, String linkedin, String... skillNames) {
+		List<CcpJsonRepresentation> skills = new ArrayList<>();
+		for (String skillName : skillNames) {
+			skills.add(new CcpJsonRepresentation("{\"skill\":\"" + skillName + "\",\"word\":\"" + skillName + "\",\"type\":\"skillsFromResume\",\"category\":\"skillsFromText\",\"parent\":[]}"));
+		}
 		CcpJsonRepresentation english = new CcpJsonRepresentation("{\"name\":\"Inglês\",\"level\":2,\"id\":0}");
 		CcpJsonRepresentation resume = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityResume.Fields.email, candidate)
@@ -181,7 +188,7 @@ public class ResumeViewsTotalsTest {
 				.put(VisEntityResume.Fields.temporallyJobTime, 0)
 				.put(VisEntityResume.Fields.clt, 8_000)
 				.put(VisEntityResume.Fields.pj, 12_000)
-				.put(VisEntityResume.Fields.skill, Arrays.asList(skill))
+				.put(VisEntityResume.Fields.skill, skills)
 				.put(VisEntityResume.Fields.spokenLanguage, Arrays.asList(english));
 		VisEntityResume.ENTITY.save(resume);
 	}
@@ -292,6 +299,57 @@ public class ResumeViewsTotalsTest {
 
 		assertEquals(4, countOf(resumeId(candidate)));
 		assertEquals(-1, countOf(linkedin));
+	}
+
+	private static CcpJsonRepresentation skillsDifference(String candidate, String key) {
+		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate).put(new CcpFieldName("key"), key);
+		return VisServiceResume.GetSkillsDifference.execute(session);
+	}
+
+	@Test
+	public void theSkillsOfARankedResumeAreComparedWithTheSkillsOfTheUser() {
+		String me = this.newCandidate("difme");
+		String other = this.newCandidate("difother");
+		saveResumeWithSkills(me, this.newLinkedin("difme"), "JAVA", "PYTHON", "SQL");
+		String otherLinkedin = this.newLinkedin("difother");
+		saveResumeWithSkills(other, otherLinkedin, "JAVA", "KOTLIN", "SQL");
+
+		CcpJsonRepresentation byId = skillsDifference(me, resumeId(other));
+
+		assertEquals(Arrays.asList("KOTLIN"), byId.getAsStringList(VisBusinessCompareTheSkillsWithTheRankedResume.Fields.onlyInTheRankedResume));
+		assertEquals(Arrays.asList("PYTHON"), byId.getAsStringList(VisBusinessCompareTheSkillsWithTheRankedResume.Fields.onlyInMyResume));
+		assertEquals(Arrays.asList("JAVA", "SQL"), byId.getAsStringList(VisBusinessCompareTheSkillsWithTheRankedResume.Fields.inBothResumes));
+
+		// a LinkedIn address of a ranking is read only while its viewing is allowed
+		try {
+			skillsDifference(me, otherLinkedin);
+			fail("the skills of an address not allowed were read");
+		} catch (CcpErrorFlowDisturb e) {
+			assertEquals(e.toString(), CcpProcessStatusDefault.NOT_FOUND, e.status);
+		}
+		allow(otherLinkedin);
+		CcpJsonRepresentation byAddress = skillsDifference(me, otherLinkedin);
+		assertEquals(Arrays.asList("KOTLIN"), byAddress.getAsStringList(VisBusinessCompareTheSkillsWithTheRankedResume.Fields.onlyInTheRankedResume));
+	}
+
+	@Test
+	public void theComparisonOfAUserWithoutResumeOrOfAnUnknownKeyIsRefusedWith404() {
+		String me = this.newCandidate("difnoresume");
+		String other = this.newCandidate("difknown");
+		saveResume(other, this.newLinkedin("difknown"));
+		try {
+			skillsDifference(me, resumeId(other));
+			fail("a user without resume compared the skills");
+		} catch (CcpErrorFlowDisturb e) {
+			assertEquals(e.toString(), CcpProcessStatusDefault.NOT_FOUND, e.status);
+		}
+		saveResume(me, this.newLinkedin("difnoresume"));
+		try {
+			skillsDifference(me, "chaveinexistente");
+			fail("an unknown key was compared");
+		} catch (CcpErrorFlowDisturb e) {
+			assertEquals(e.toString(), CcpProcessStatusDefault.NOT_FOUND, e.status);
+		}
 	}
 
 	@Test
