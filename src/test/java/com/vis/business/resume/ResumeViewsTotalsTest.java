@@ -35,7 +35,7 @@ import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.jn.utils.JnGroupers;
 import com.vis.entities.VisEntityAllowLinkedinViewing;
-import com.vis.services.VisServiceResumeStatistics;
+import com.vis.services.VisServiceResume;
 import com.vis.entities.VisEntityResume;
 import com.vis.entities.VisEntityViewedResume;
 import com.vis.entities.VisEntityVirtualResumeViewsTotals;
@@ -348,9 +348,15 @@ public class ResumeViewsTotalsTest {
 		twinEntity.delete(resumeKey(candidate));
 	}
 
+	/** The two rankings, as a logged-in user reads them (the service receives the e-mail of the session). */
+	private static CcpJsonRepresentation rankings() {
+		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, "rankinguser@jobsnow.com");
+		return VisServiceResume.GetRankings.execute(session);
+	}
+
 	/** The row of a key in the ranking of views, or an empty json when the key is not there. */
 	private static CcpJsonRepresentation rankingRowOf(String key) {
-		CcpJsonRepresentation rankings = VisServiceResumeStatistics.GetResumeRankings.execute(CcpOtherConstants.EMPTY_JSON);
+		CcpJsonRepresentation rankings = rankings();
 		List<CcpJsonRepresentation> views = rankings.getAsJsonList(new CcpFieldName(VisResumeTotalsGroup.views.name()));
 		for (CcpJsonRepresentation row : views) {
 			String rowKey = row.getAsString(VisBusinessResumeRankings.Fields.key);
@@ -374,7 +380,7 @@ public class ResumeViewsTotalsTest {
 		assertEquals(row.toString(), 2L, (long) row.getAsLongNumber(VisBusinessResumeRankings.Fields.total));
 		assertFalse(row.toString(), row.getAsBoolean(VisBusinessResumeRankings.Fields.linkedin));
 
-		CcpJsonRepresentation rankings = VisServiceResumeStatistics.GetResumeRankings.execute(CcpOtherConstants.EMPTY_JSON);
+		CcpJsonRepresentation rankings = rankings();
 		List<CcpJsonRepresentation> views = rankings.getAsJsonList(new CcpFieldName(VisResumeTotalsGroup.views.name()));
 		long previousTotal = Long.MAX_VALUE;
 		for (CcpJsonRepresentation viewsRow : views) {
