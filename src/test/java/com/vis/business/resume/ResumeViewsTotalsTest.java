@@ -332,6 +332,136 @@ public class ResumeViewsTotalsTest {
 		assertEquals(-1, countOf(linkedin));
 	}
 
+	private static CcpJsonRepresentation resumeKey(String candidate) {
+		return CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate);
+	}
+
+	/** Deactivates the resume: it goes to the twin, vis_inactive_resume. */
+	private static void deactivate(String candidate) {
+		VisEntityResume.ENTITY.delete(resumeKey(candidate));
+	}
+
+	/** Reactivates the resume: it leaves the twin, back to vis_resume. */
+	private static void reactivate(String candidate) {
+		CcpEntity twinEntity = VisEntityResume.ENTITY.getTwinEntity();
+		twinEntity.delete(resumeKey(candidate));
+	}
+
+	@Test
+	public void anInactiveResumeDoesNotCountAndTheReactivationBringsItsCountBack() {
+		String candidate = this.newCandidate("totalsinactive");
+		String linkedin = this.newLinkedin("totalsinactive");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+
+		deactivate(candidate);
+
+		assertEquals(-1, countOf(resumeId(candidate)));
+
+		// the views while the resume is inactive are not counted
+		this.view(linkedin, 3);
+
+		assertEquals(-1, countOf(resumeId(candidate)));
+
+		reactivate(candidate);
+
+		assertEquals(2, countOf(resumeId(candidate)));
+
+		this.view(linkedin, 4);
+
+		assertEquals(3, countOf(resumeId(candidate)));
+	}
+
+	@Test
+	public void savingTheInactiveResumeThroughTheMainEntityBringsItsCountBack() {
+		String candidate = this.newCandidate("totalsresaved");
+		String linkedin = this.newLinkedin("totalsresaved");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		deactivate(candidate);
+
+		saveResume(candidate, linkedin);
+
+		assertEquals(1, countOf(resumeId(candidate)));
+	}
+
+	@Test
+	public void anInactiveResumeWithAnAllowedAddressStopsCountingUnderTheAddress() {
+		String candidate = this.newCandidate("totalsinactiveallowed");
+		String linkedin = this.newLinkedin("totalsinactiveallowed");
+		saveResume(candidate, linkedin);
+		allow(linkedin);
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+
+		deactivate(candidate);
+
+		assertEquals(-1, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(candidate)));
+
+		this.view(linkedin, 3);
+		reactivate(candidate);
+
+		assertEquals(2, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(candidate)));
+	}
+
+	@Test
+	public void theAddressAllowedWhileTheResumeIsInactiveIsUsedOnTheReactivation() {
+		String candidate = this.newCandidate("totalsallowedwhileinactive");
+		String linkedin = this.newLinkedin("totalsallowedwhileinactive");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		deactivate(candidate);
+
+		allow(linkedin);
+
+		assertEquals(-1, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(candidate)));
+
+		reactivate(candidate);
+
+		assertEquals(1, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(candidate)));
+	}
+
+	@Test
+	public void theResumeDeletedEverywhereLeavesTheGroupForGood() {
+		String candidate = this.newCandidate("totalsdeleted");
+		String linkedin = this.newLinkedin("totalsdeleted");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+
+		VisEntityResume.ENTITY.deleteAnyWhere(resumeKey(candidate));
+
+		assertEquals(-1, countOf(resumeId(candidate)));
+
+		// a new resume of the same e-mail starts from zero: nothing of the deleted one was kept aside
+		saveResume(candidate, linkedin);
+
+		assertEquals(-1, countOf(resumeId(candidate)));
+
+		this.view(linkedin, 3);
+
+		assertEquals(1, countOf(resumeId(candidate)));
+	}
+
+	@Test
+	public void theInactiveResumeDeletedEverywhereLeavesTheGroupForGood() {
+		String candidate = this.newCandidate("totalsinactivedeleted");
+		String linkedin = this.newLinkedin("totalsinactivedeleted");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		deactivate(candidate);
+
+		VisEntityResume.ENTITY.deleteAnyWhere(resumeKey(candidate));
+		saveResume(candidate, linkedin);
+
+		assertEquals(-1, countOf(resumeId(candidate)));
+	}
+
 	@Test
 	public void theAddressStandsForEveryResumeThatUsesIt() {
 		String firstCandidate = this.newCandidate("totalsfirst");

@@ -21,6 +21,7 @@ import com.ccp.business.CcpBusiness;
 import com.ccp.constants.CcpOtherConstants;
 import com.ccp.decorators.CcpFieldName;
 import com.ccp.decorators.CcpJsonRepresentation;
+import com.ccp.especifications.db.utils.entity.CcpEntity;
 import com.ccp.decorators.CcpStringDecorator;
 import com.ccp.dependency.injection.CcpDependencyInjection;
 import com.ccp.especifications.db.utils.entity.decorators.annotations.operations.CcpAfterInsertFromMainEntity;
@@ -212,10 +213,31 @@ public class ResumeJobPostingTotalsTest {
 	}
 
 	@Test
-	public void aResumeNoLongerActiveCountsUnderItsId() {
-		String candidate = this.newCandidate("vagastotaisinativo");
+	public void aResumeThatDoesNotExistIsNotCounted() {
+		String candidate = this.newCandidate("vagastotaisinexistente");
 
 		countTheJobPosting(candidate);
+
+		assertEquals(-1, jobPostingsOf(resumeId(candidate)));
+	}
+
+	@Test
+	public void anInactiveResumeIsNotCountedAndTheReactivationBringsItsCountBack() {
+		String candidate = this.newCandidate("vagastotaisinativo");
+		saveResume(candidate, this.newLinkedin("vagastotaisinativo"));
+		countTheJobPosting(candidate);
+		CcpJsonRepresentation resumeKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate);
+
+		VisEntityResume.ENTITY.delete(resumeKey);
+
+		assertEquals(-1, jobPostingsOf(resumeId(candidate)));
+
+		countTheJobPosting(candidate);
+
+		assertEquals(-1, jobPostingsOf(resumeId(candidate)));
+
+		CcpEntity twinEntity = VisEntityResume.ENTITY.getTwinEntity();
+		twinEntity.delete(resumeKey);
 
 		assertEquals(1, jobPostingsOf(resumeId(candidate)));
 	}

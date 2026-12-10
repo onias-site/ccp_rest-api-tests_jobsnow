@@ -36,13 +36,16 @@ public class VisRestApiResumeTest extends VisRestApiTestTemplate {
 		this.login();
 	}
 
+	/** A LinkedIn address belongs to a single resume (409 since 2026-12-10): each run uses its own. */
+	private final String linkedin = "https://www.linkedin.com/in/restapi" + System.currentTimeMillis();
+
 	private CcpJsonRepresentation resume() {
 		CcpJsonRepresentation resume = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityResume.Fields.ddd, Arrays.asList(11))
 				.put(VisEntityResume.Fields.desiredJob, "developer")
 				.put(VisEntityResume.Fields.disponibility, 5)
 				.put(VisEntityResume.Fields.experience, 4)
-				.put(VisEntityResume.Fields.linkedinAddress, "https://www.linkedin.com/in/onias")
+				.put(VisEntityResume.Fields.linkedinAddress, this.linkedin)
 				.put(VisEntityResume.Fields.resumeType, 2)
 				.put(VisEntityResume.Fields.temporallyJobTime, 0)
 				.put(VisEntityResume.Fields.pj, 9_000);

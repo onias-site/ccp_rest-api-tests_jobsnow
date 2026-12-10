@@ -33,6 +33,7 @@ import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.vis.entities.VisEntityResume;
 import com.vis.status.VisProcessStatusResumeDailyAction;
+import com.vis.status.VisProcessStatusResumeLinkedin;
 
 /**
  * Proves the items of {@link VisServiceResume} that take only the key of the resume ({@code GetData}, {@code Delete},
@@ -62,7 +63,12 @@ public class ResumeServiceTest {
 		);
 	}
 
-	private final String email = "service" + System.currentTimeMillis() + "@jobsnow.com";
+	private final long run = System.currentTimeMillis();
+
+	private final String email = "service" + this.run + "@jobsnow.com";
+
+	/** A LinkedIn address belongs to a single resume (409 since 2026-12-10): each run uses its own. */
+	private final String linkedin = "https://www.linkedin.com/in/service" + this.run;
 
 	private CcpJsonRepresentation key() {
 		return CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, this.email);
@@ -74,7 +80,7 @@ public class ResumeServiceTest {
 				.put(VisEntityResume.Fields.desiredJob, "developer")
 				.put(VisEntityResume.Fields.disponibility, 5)
 				.put(VisEntityResume.Fields.experience, 4)
-				.put(VisEntityResume.Fields.linkedinAddress, "https://www.linkedin.com/in/onias")
+				.put(VisEntityResume.Fields.linkedinAddress, this.linkedin)
 				.put(VisEntityResume.Fields.resumeType, 2)
 				.put(VisEntityResume.Fields.temporallyJobTime, 0)
 				.put(VisEntityResume.Fields.pj, 9_000);
@@ -232,8 +238,62 @@ public class ResumeServiceTest {
 			fail("a linkedin profile ending with a hyphen was accepted");
 		} catch (CcpJsonValidationError e) {
 		}
-		CcpJsonRepresentation hyphenInTheMiddle = this.resume().put(VisEntityResume.Fields.linkedinAddress, "https://www.linkedin.com/in/andre-silva/");
+		CcpJsonRepresentation hyphenInTheMiddle = this.resume().put(VisEntityResume.Fields.linkedinAddress, "https://www.linkedin.com/in/andre-silva" + this.run + "/");
 		VisServiceResume.Save.execute(hyphenInTheMiddle);
+		VisServiceResume.Delete.execute(this.key());
+	}
+
+	/** The resume of another e-mail with the same LinkedIn address is refused with 409 and nothing of it is saved. */
+	@Test
+	public void theLinkedinOfAnotherResumeIsRefused() {
+		VisServiceResume.Save.execute(this.resume());
+		String otherEmail = "serviceother" + this.run + "@jobsnow.com";
+		CcpJsonRepresentation otherKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, otherEmail);
+		CcpJsonRepresentation otherResume = this.resume().put(VisEntityResume.Fields.email, otherEmail);
+		try {
+			VisServiceResume.Save.execute(otherResume);
+			fail("the linkedin address of another resume was accepted");
+		} catch (CcpErrorFlowDisturb e) {
+			assertEquals(e.toString(), VisProcessStatusResumeLinkedin.linkedinAlreadyUsed, e.status);
+		}
+		CcpJsonRepresentation otherData = VisServiceResume.GetData.execute(otherKey);
+		assertFalse(otherData.toString(), this.foundIn(otherData, "vis_resume"));
+		assertFalse(otherData.toString(), this.foundIn(otherData, "vis_inactive_resume"));
+		VisServiceResume.Delete.execute(this.key());
+	}
+
+	/** Once the resume that used the LinkedIn address is deleted, the address is free for the resume of another e-mail. */
+	@Test
+	public void theLinkedinOfADeletedResumeIsFree() {
+		VisServiceResume.Save.execute(this.resume());
+		VisServiceResume.Delete.execute(this.key());
+		String otherEmail = "servicefree" + this.run + "@jobsnow.com";
+		CcpJsonRepresentation otherKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, otherEmail);
+		CcpJsonRepresentation otherResume = this.resume().put(VisEntityResume.Fields.email, otherEmail);
+
+		VisServiceResume.Save.execute(otherResume);
+
+		CcpJsonRepresentation otherData = VisServiceResume.GetData.execute(otherKey);
+		assertTrue(otherData.toString(), this.foundIn(otherData, "vis_resume"));
+		VisServiceResume.Delete.execute(otherKey);
+	}
+
+	/** The resume that changes its LinkedIn address frees the old one for the resume of another e-mail. */
+	@Test
+	public void changingTheLinkedinFreesTheOldAddress() {
+		VisServiceResume.Save.execute(this.resume());
+		// the change of address goes straight through the entity: the service allows one update a day
+		CcpJsonRepresentation withAnotherAddress = this.resume().put(VisEntityResume.Fields.linkedinAddress, this.linkedin + "x");
+		VisEntityResume.ENTITY.save(withAnotherAddress);
+		String otherEmail = "servicechange" + this.run + "@jobsnow.com";
+		CcpJsonRepresentation otherKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, otherEmail);
+		CcpJsonRepresentation otherResume = this.resume().put(VisEntityResume.Fields.email, otherEmail);
+
+		VisServiceResume.Save.execute(otherResume);
+
+		CcpJsonRepresentation otherData = VisServiceResume.GetData.execute(otherKey);
+		assertTrue(otherData.toString(), this.foundIn(otherData, "vis_resume"));
+		VisServiceResume.Delete.execute(otherKey);
 		VisServiceResume.Delete.execute(this.key());
 	}
 
