@@ -1,0 +1,410 @@
+package com.vis.business.resume;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import org.junit.After;
+import org.junit.Test;
+
+import com.ccp.constants.CcpOtherConstants;
+import com.ccp.decorators.CcpFieldName;
+import com.ccp.decorators.CcpJsonRepresentation;
+import com.ccp.dependency.injection.CcpDependencyInjection;
+import com.ccp.especifications.db.utils.entity.CcpEntity;
+import com.ccp.especifications.db.utils.entity.decorators.engine.CcpEntityMetaData;
+import com.ccp.implementations.db.bulk.elasticsearch.CcpElasticSerchDbBulk;
+import com.ccp.implementations.db.crud.elasticsearch.CcpElasticSearchCrud;
+import com.ccp.implementations.db.query.elasticsearch.CcpElasticSearchQueryExecutor;
+import com.ccp.implementations.db.utils.elasticsearch.CcpElasticSearchDbRequest;
+import com.ccp.implementations.http.apache.mime.CcpApacheMimeHttp;
+import com.ccp.implementations.json.gson.CcpGsonJsonHandler;
+import com.ccp.implementations.password.mindrot.CcpMindrotPasswordHandler;
+import com.ccp.local.testings.implementations.CcpLocalInstances;
+import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
+import com.jn.utils.JnGroupers;
+import com.vis.entities.VisEntityAllowLinkedinViewing;
+import com.vis.entities.VisEntityResume;
+import com.vis.entities.VisEntityViewedResume;
+import com.vis.entities.VisEntityVirtualResumeViewsTotals;
+
+/**
+ * Proves the single group of the totals of views of the resumes ({@code jn_grouper}, parent
+ * {@code vis_virtual_resume_views_totals}): every view counts under the id of the resume in {@code vis_resume}, each
+ * recruiter once; the insert of the LinkedIn address in {@code vis_allow_linkedin_viewing} puts the address, readable,
+ * in place of the ids of the resumes that use it, keeping the count, and the delete (or the delete everywhere) puts the
+ * ids back; and, since every resume competes for the same record, views of many resumes at the same moment, and views
+ * at the same moment as the address goes in, all count, under a single key.
+ * <p>
+ * The group is shared by every resume of the local database: each test takes out only the keys it created.
+ */
+public class ResumeViewsTotalsTest {
+
+	static {
+		CcpDependencyInjection.removeAllDependencies();
+		CcpDependencyInjection.loadAllDependencies(
+				CcpLocalInstances.syncMensageriaListener,
+				CcpLocalInstances.bucket,
+				CcpLocalInstances.email,
+				CcpLocalInstances.instantMessenger,
+				CcpElasticSearchQueryExecutor.INSTANCE,
+				CcpElasticSearchDbRequest.INSTANCE,
+				CcpMindrotPasswordHandler.INSTANCE,
+				CcpLocalCacheInstances.mock,
+				CcpElasticSerchDbBulk.INSTANCE,
+				CcpElasticSearchCrud.INSTANCE,
+				CcpGsonJsonHandler.INSTANCE,
+				CcpApacheMimeHttp.INSTANCE
+		);
+	}
+
+	/** How many recruiters view at the same moment. */
+	private static final int SIMULTANEOUS_VIEWS = 10;
+
+	/** How many resumes are viewed at the same moment. */
+	private static final int SIMULTANEOUS_RESUMES = 8;
+
+	private final long run = System.currentTimeMillis();
+
+	private final List<String> candidates = new ArrayList<>();
+
+	private final List<String> linkedins = new ArrayList<>();
+
+	private final List<CcpJsonRepresentation> createdViews = new ArrayList<>();
+
+	@After
+	public void deleteWhatTheTestCreated() {
+		List<String> keys = new ArrayList<>();
+		for (String linkedin : this.linkedins) {
+			VisEntityAllowLinkedinViewing.ENTITY.deleteAnyWhere(allowKey(linkedin));
+			keys.add(linkedin);
+		}
+		for (String candidate : this.candidates) {
+			keys.add(resumeId(candidate));
+			CcpJsonRepresentation resumeKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate);
+			VisEntityResume.ENTITY.deleteAnyWhere(resumeKey);
+		}
+		for (CcpJsonRepresentation view : this.createdViews) {
+			VisEntityViewedResume.ENTITY.deleteAnyWhere(view);
+		}
+		// the group is shared by every resume: only the keys of this test leave it
+		CcpJsonRepresentation deltas = CcpOtherConstants.EMPTY_JSON;
+		for (String key : keys) {
+			deltas = deltas.put(new CcpFieldName(key), -1_000_000);
+		}
+		Map<String, CcpJsonRepresentation> deltasByParentId = new LinkedHashMap<>();
+		deltasByParentId.put(parentId(), deltas);
+		JnGroupers.addToCounters(JnGroupers.getGrouper(false), parentName(), childName(), deltasByParentId, parents());
+	}
+
+	private static String parentId() {
+		CcpJsonRepresentation combination = VisEntityVirtualResumeViewsTotals.getCombination();
+		return VisEntityVirtualResumeViewsTotals.ENTITY.calculateId(combination);
+	}
+
+	private static Map<String, CcpJsonRepresentation> parents() {
+		Map<String, CcpJsonRepresentation> parents = new LinkedHashMap<>();
+		parents.put(parentId(), VisEntityVirtualResumeViewsTotals.getCombination());
+		return parents;
+	}
+
+	private static String parentName() {
+		return VisEntityVirtualResumeViewsTotals.ENTITY.getEntityMetaData().entityName;
+	}
+
+	private static String childName() {
+		return VisEntityViewedResume.ENTITY.getEntityMetaData().entityName;
+	}
+
+	/** The counters of the single group, read by id. */
+	private static CcpJsonRepresentation totals() {
+		return JnGroupers.getCounters(parentName(), childName(), parentId());
+	}
+
+	/** The counter of a key in the group, or -1 when the key is not there. */
+	private static int countOf(String key) {
+		CcpJsonRepresentation totals = totals();
+		boolean absent = false == totals.containsAllFields(new CcpFieldName(key));
+		if (absent) {
+			return -1;
+		}
+		return totals.getAsIntegerNumber(new CcpFieldName(key));
+	}
+
+	/** The id of the resume in vis_resume, calculated as its delete calculates it (readable e-mail made hash). */
+	private static String resumeId(String candidate) {
+		CcpJsonRepresentation resumeKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate);
+		CcpJsonRepresentation withHashedEmail = VisEntityResume.ENTITY.getJsonWithHandledPrimaryKey(resumeKey);
+		CcpEntityMetaData resumeDetails = VisEntityResume.ENTITY.getEntityMetaData();
+		CcpJsonRepresentation onlyTheKey = resumeDetails.getOnlyExistingFields(withHashedEmail);
+		return VisEntityResume.ENTITY.calculateId(onlyTheKey);
+	}
+
+	private String newCandidate(String name) {
+		String candidate = name + this.run + "@jobsnow.com";
+		this.candidates.add(candidate);
+		return candidate;
+	}
+
+	private String newLinkedin(String name) {
+		String linkedin = "https://www.linkedin.com/in/" + name + this.run;
+		this.linkedins.add(linkedin);
+		return linkedin;
+	}
+
+	private static void saveResume(String candidate, String linkedin) {
+		CcpJsonRepresentation skill = new CcpJsonRepresentation("{\"skill\":\"JAVA\",\"word\":\"JAVA\",\"type\":\"skillsFromResume\",\"category\":\"skillsFromText\",\"parent\":[]}");
+		CcpJsonRepresentation english = new CcpJsonRepresentation("{\"name\":\"Inglês\",\"level\":2,\"id\":0}");
+		CcpJsonRepresentation resume = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityResume.Fields.email, candidate)
+				.put(VisEntityResume.Fields.ddd, Arrays.asList(11))
+				.put(VisEntityResume.Fields.desiredJob, "Desenvolvedor Java")
+				.put(VisEntityResume.Fields.disponibility, 5)
+				.put(VisEntityResume.Fields.experience, 6)
+				.put(VisEntityResume.Fields.linkedinAddress, linkedin)
+				.put(VisEntityResume.Fields.resumeType, 1)
+				.put(VisEntityResume.Fields.temporallyJobTime, 0)
+				.put(VisEntityResume.Fields.clt, 8_000)
+				.put(VisEntityResume.Fields.pj, 12_000)
+				.put(VisEntityResume.Fields.skill, Arrays.asList(skill))
+				.put(VisEntityResume.Fields.spokenLanguage, Arrays.asList(english));
+		VisEntityResume.ENTITY.save(resume);
+	}
+
+	private CcpJsonRepresentation newView(String linkedin, int recruiterNumber) {
+		String recruiter = "rhtotais" + recruiterNumber + "x" + this.run + "@empresa" + recruiterNumber + ".com.br";
+		CcpJsonRepresentation view = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityViewedResume.Fields.linkedin, linkedin)
+				.put(VisEntityViewedResume.Fields.email, recruiter)
+				.put(VisEntityViewedResume.Fields.alias, "Dev Java visto");
+		this.createdViews.add(view);
+		return view;
+	}
+
+	private void view(String linkedin, int recruiterNumber) {
+		CcpJsonRepresentation view = this.newView(linkedin, recruiterNumber);
+		VisEntityViewedResume.ENTITY.save(view);
+	}
+
+	private static void allow(String linkedin) {
+		CcpJsonRepresentation allowed = allowKey(linkedin);
+		VisEntityAllowLinkedinViewing.ENTITY.save(allowed);
+	}
+
+	private static CcpJsonRepresentation allowKey(String linkedin) {
+		return CcpOtherConstants.EMPTY_JSON.put(VisEntityAllowLinkedinViewing.Fields.linkedinAddress, linkedin);
+	}
+
+	/** Saves each record in its entity at the same moment and waits for all of them. */
+	private static void atTheSameMoment(List<CcpEntity> entities, List<CcpJsonRepresentation> records) throws Exception {
+		int savesCount = records.size();
+		ExecutorService executor = Executors.newFixedThreadPool(savesCount);
+		CountDownLatch start = new CountDownLatch(1);
+		List<Future<Boolean>> saves = new ArrayList<>();
+		for (int index = 0; index < savesCount; index++) {
+			Callable<Boolean> save = new SaveAfterTheStart(start, entities.get(index), records.get(index));
+			saves.add(executor.submit(save));
+		}
+		start.countDown();
+		for (Future<Boolean> saving : saves) {
+			saving.get();
+		}
+		executor.shutdown();
+	}
+
+	@Test
+	public void theKeyOfTheResumeIsItsIdInVisResume() {
+		String candidate = this.newCandidate("totalsid");
+		String linkedin = this.newLinkedin("totalsid");
+		saveResume(candidate, linkedin);
+
+		List<String> resumeIds = VisResumeViewsTotals.getResumeIds(linkedin);
+
+		assertEquals(Arrays.asList(resumeId(candidate)), resumeIds);
+		assertTrue(VisEntityResume.ENTITY.exists(CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate)));
+	}
+
+	@Test
+	public void eachRecruiterCountsOnceUnderTheIdOfTheResume() {
+		String candidate = this.newCandidate("totalsonce");
+		String linkedin = this.newLinkedin("totalsonce");
+		saveResume(candidate, linkedin);
+
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+		this.view(linkedin, 1);
+
+		assertEquals(2, countOf(resumeId(candidate)));
+		assertEquals(-1, countOf(linkedin));
+	}
+
+	@Test
+	public void allowingTheLinkedinPutsTheAddressInPlaceOfTheResumeKeepingTheCount() {
+		String candidate = this.newCandidate("totalsallow");
+		String linkedin = this.newLinkedin("totalsallow");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+
+		allow(linkedin);
+
+		assertEquals(2, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(candidate)));
+
+		this.view(linkedin, 3);
+
+		assertEquals(3, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(candidate)));
+	}
+
+	@Test
+	public void anAddressAllowedBeforeAnyViewEntersAtZeroAndReceivesTheViews() {
+		String candidate = this.newCandidate("totalszero");
+		String linkedin = this.newLinkedin("totalszero");
+		saveResume(candidate, linkedin);
+
+		allow(linkedin);
+
+		assertEquals(0, countOf(linkedin));
+
+		this.view(linkedin, 1);
+
+		assertEquals(1, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(candidate)));
+	}
+
+	@Test
+	public void deletingTheAllowedAddressPutsTheResumeBackWithTheCount() {
+		String candidate = this.newCandidate("totalsdelete");
+		String linkedin = this.newLinkedin("totalsdelete");
+		saveResume(candidate, linkedin);
+		allow(linkedin);
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+
+		VisEntityAllowLinkedinViewing.ENTITY.delete(allowKey(linkedin));
+
+		assertEquals(2, countOf(resumeId(candidate)));
+		assertEquals(-1, countOf(linkedin));
+
+		this.view(linkedin, 3);
+
+		assertEquals(3, countOf(resumeId(candidate)));
+		assertEquals(-1, countOf(linkedin));
+	}
+
+	@Test
+	public void deletingTheAllowedAddressEverywherePutsTheResumeBackWithTheCount() {
+		String candidate = this.newCandidate("totalsanywhere");
+		String linkedin = this.newLinkedin("totalsanywhere");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		allow(linkedin);
+		this.view(linkedin, 2);
+
+		VisEntityAllowLinkedinViewing.ENTITY.deleteAnyWhere(allowKey(linkedin));
+
+		assertEquals(2, countOf(resumeId(candidate)));
+		assertEquals(-1, countOf(linkedin));
+	}
+
+	@Test
+	public void deletingAnAddressThatWasNeverAllowedChangesNothing() {
+		String candidate = this.newCandidate("totalsnever");
+		String linkedin = this.newLinkedin("totalsnever");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+
+		VisEntityAllowLinkedinViewing.ENTITY.deleteAnyWhere(allowKey(linkedin));
+
+		assertEquals(1, countOf(resumeId(candidate)));
+		assertEquals(-1, countOf(linkedin));
+	}
+
+	@Test
+	public void theAddressStandsForEveryResumeThatUsesIt() {
+		String firstCandidate = this.newCandidate("totalsfirst");
+		String secondCandidate = this.newCandidate("totalssecond");
+		String linkedin = this.newLinkedin("totalsshared");
+		saveResume(firstCandidate, linkedin);
+		saveResume(secondCandidate, linkedin);
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+
+		assertEquals(2, countOf(resumeId(firstCandidate)));
+		assertEquals(2, countOf(resumeId(secondCandidate)));
+
+		allow(linkedin);
+
+		// the two resumes count the same views: the address keeps the count, it does not add them up
+		assertEquals(2, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(firstCandidate)));
+		assertEquals(-1, countOf(resumeId(secondCandidate)));
+
+		this.view(linkedin, 3);
+		VisEntityAllowLinkedinViewing.ENTITY.delete(allowKey(linkedin));
+
+		assertEquals(3, countOf(resumeId(firstCandidate)));
+		assertEquals(3, countOf(resumeId(secondCandidate)));
+		assertEquals(-1, countOf(linkedin));
+	}
+
+	@Test
+	public void manyResumesViewedAtTheSameMomentAllCount() throws Exception {
+		List<String> linkedinsOfTheResumes = new ArrayList<>();
+		List<String> candidatesOfTheResumes = new ArrayList<>();
+		for (int resume = 0; resume < SIMULTANEOUS_RESUMES; resume++) {
+			String candidate = this.newCandidate("totalsmany" + resume + "x");
+			String linkedin = this.newLinkedin("totalsmany" + resume + "x");
+			saveResume(candidate, linkedin);
+			candidatesOfTheResumes.add(candidate);
+			linkedinsOfTheResumes.add(linkedin);
+		}
+		List<CcpEntity> entities = new ArrayList<>();
+		List<CcpJsonRepresentation> views = new ArrayList<>();
+		for (String linkedin : linkedinsOfTheResumes) {
+			for (int recruiter = 1; recruiter <= 2; recruiter++) {
+				entities.add(VisEntityViewedResume.ENTITY);
+				views.add(this.newView(linkedin, recruiter));
+			}
+		}
+
+		atTheSameMoment(entities, views);
+
+		for (String candidate : candidatesOfTheResumes) {
+			assertEquals(candidate, 2, countOf(resumeId(candidate)));
+		}
+	}
+
+	@Test
+	public void viewsAtTheSameMomentAsTheAddressIsAllowedAreNeitherLostNorSplit() throws Exception {
+		String candidate = this.newCandidate("totalsrace");
+		String linkedin = this.newLinkedin("totalsrace");
+		saveResume(candidate, linkedin);
+		List<CcpEntity> entities = new ArrayList<>();
+		List<CcpJsonRepresentation> records = new ArrayList<>();
+		for (int recruiter = 1; recruiter <= SIMULTANEOUS_VIEWS; recruiter++) {
+			entities.add(VisEntityViewedResume.ENTITY);
+			records.add(this.newView(linkedin, recruiter));
+		}
+		entities.add(VisEntityAllowLinkedinViewing.ENTITY);
+		records.add(allowKey(linkedin));
+
+		atTheSameMoment(entities, records);
+
+		assertEquals(SIMULTANEOUS_VIEWS, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(candidate)));
+		assertFalse(totals().isEmpty());
+	}
+}
