@@ -113,13 +113,13 @@ public class ResumeViewsTotalsTest {
 	}
 
 	private static String parentId() {
-		CcpJsonRepresentation combination = VisEntityVirtualResumeViewsTotals.getCombination();
+		CcpJsonRepresentation combination = VisEntityVirtualResumeViewsTotals.getCombination(VisResumeTotalsGroup.getCurrentMonth());
 		return VisEntityVirtualResumeViewsTotals.ENTITY.calculateId(combination);
 	}
 
 	private static Map<String, CcpJsonRepresentation> parents() {
 		Map<String, CcpJsonRepresentation> parents = new LinkedHashMap<>();
-		parents.put(parentId(), VisEntityVirtualResumeViewsTotals.getCombination());
+		parents.put(parentId(), VisEntityVirtualResumeViewsTotals.getCombination(VisResumeTotalsGroup.getCurrentMonth()));
 		return parents;
 	}
 
@@ -225,6 +225,73 @@ public class ResumeViewsTotalsTest {
 			saving.get();
 		}
 		executor.shutdown();
+	}
+
+	/** The counter of a key in the group of a month, or -1 when the key is not there. */
+	private static int countInTheMonth(String monthYear, String key) {
+		VisResumeTotalsGroup group = VisResumeTotalsGroup.views;
+		CcpJsonRepresentation totals = JnGroupers.getCounters(group.getParentName(), group.getChildName(), group.getParentId(monthYear));
+		CcpFieldName field = new CcpFieldName(key);
+		boolean absent = false == totals.containsAllFields(field);
+		if (absent) {
+			return -1;
+		}
+		return totals.getAsIntegerNumber(field);
+	}
+
+	/** Takes the keys out of the group of a month (the group of a past month is not cleaned by the @After). */
+	private static void cleanTheMonth(String monthYear, String... keys) {
+		VisResumeTotalsGroup group = VisResumeTotalsGroup.views;
+		CcpJsonRepresentation deltas = CcpOtherConstants.EMPTY_JSON;
+		for (String key : keys) {
+			deltas = deltas.put(new CcpFieldName(key), -1_000_000);
+		}
+		Map<String, CcpJsonRepresentation> deltasByParentId = new LinkedHashMap<>();
+		deltasByParentId.put(group.getParentId(monthYear), deltas);
+		JnGroupers.addToCounters(JnGroupers.getGrouper(false), group.getParentName(), group.getChildName(), deltasByParentId, group.getParents(monthYear));
+	}
+
+	@Test
+	public void aViewCountsInTheGroupOfItsMonthAndTheNewGroupCountsUnderTheAllowedAddressAtOnce() {
+		String candidate = this.newCandidate("totalsmonth");
+		String linkedin = this.newLinkedin("totalsmonth");
+		saveResume(candidate, linkedin);
+		allow(linkedin);
+		String pastMonth = "202001";
+		try {
+			CcpJsonRepresentation view = this.newView(linkedin, 1).put(VisEntityViewedResume.Fields.date, "15/01/2020 10:00:00");
+			VisEntityViewedResume.ENTITY.save(view);
+
+			// the group of January 2020 did not exist: it is created with the allowed address as the key, never the id
+			assertEquals(1, countInTheMonth(pastMonth, linkedin));
+			assertEquals(-1, countInTheMonth(pastMonth, resumeId(candidate)));
+			// the group of the current month is not touched by the view of another month
+			assertEquals(0, countOf(linkedin));
+		} finally {
+			cleanTheMonth(pastMonth, linkedin, resumeId(candidate));
+		}
+	}
+
+	@Test
+	public void theKeyCountedTakesOverTheCounterOfTheOtherKeyOfTheResume() {
+		String candidate = this.newCandidate("totalstakeover");
+		String linkedin = this.newLinkedin("totalstakeover");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+		assertEquals(2, countOf(resumeId(candidate)));
+		// the address enters the group by an older counting, as a view counted while the viewing was being allowed
+		VisResumeTotalsGroup group = VisResumeTotalsGroup.views;
+		String currentMonth = VisResumeTotalsGroup.getCurrentMonth();
+		JnGroupers.incrementPreferredCounter(JnGroupers.getGrouper(false), group.getParentName(), group.getChildName(), linkedin, Arrays.asList(resumeId(candidate)), group.getParents(currentMonth));
+		assertEquals(3, countOf(linkedin));
+		assertEquals(-1, countOf(resumeId(candidate)));
+
+		// the viewing is not allowed: the next view counts under the id, which takes the counter of the address over
+		this.view(linkedin, 3);
+
+		assertEquals(4, countOf(resumeId(candidate)));
+		assertEquals(-1, countOf(linkedin));
 	}
 
 	@Test
@@ -617,8 +684,9 @@ public class ResumeViewsTotalsTest {
 		this.view(linkedin, 1);
 		this.view(linkedin, 2);
 
+		// LinkedIn is unique per resume since 2026-12-10: an older address of two active resumes counts under the first
 		assertEquals(2, countOf(resumeId(firstCandidate)));
-		assertEquals(2, countOf(resumeId(secondCandidate)));
+		assertEquals(-1, countOf(resumeId(secondCandidate)));
 
 		allow(linkedin);
 

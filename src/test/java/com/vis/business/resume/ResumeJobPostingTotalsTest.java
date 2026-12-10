@@ -99,14 +99,14 @@ public class ResumeJobPostingTotalsTest {
 		}
 		for (VisResumeTotalsGroup group : VisResumeTotalsGroup.values()) {
 			Map<String, CcpJsonRepresentation> deltasByParentId = new LinkedHashMap<>();
-			deltasByParentId.put(group.getParentId(), deltas);
-			JnGroupers.addToCounters(JnGroupers.getGrouper(false), group.getParentName(), group.getChildName(), deltasByParentId, group.getParents());
+			deltasByParentId.put(group.getParentId(VisResumeTotalsGroup.getCurrentMonth()), deltas);
+			JnGroupers.addToCounters(JnGroupers.getGrouper(false), group.getParentName(), group.getChildName(), deltasByParentId, group.getParents(VisResumeTotalsGroup.getCurrentMonth()));
 		}
 	}
 
 	/** The counter of a key in a group, or -1 when the key is not there. */
 	private static int countOf(VisResumeTotalsGroup group, String key) {
-		CcpJsonRepresentation totals = JnGroupers.getCounters(group.getParentName(), group.getChildName(), group.getParentId());
+		CcpJsonRepresentation totals = JnGroupers.getCounters(group.getParentName(), group.getChildName(), group.getParentId(VisResumeTotalsGroup.getCurrentMonth()));
 		CcpFieldName field = new CcpFieldName(key);
 		boolean absent = false == totals.containsAllFields(field);
 		if (absent) {
@@ -308,28 +308,32 @@ public class ResumeJobPostingTotalsTest {
 		String candidate = this.newCandidate("vagastotaiscorrida");
 		String linkedin = this.newLinkedin("vagastotaiscorrida");
 		saveResume(candidate, linkedin);
-		List<CcpBusiness> businesses = new ArrayList<>();
-		List<CcpJsonRepresentation> inputs = new ArrayList<>();
-		for (int jobPosting = 0; jobPosting < SIMULTANEOUS_JOB_POSTINGS; jobPosting++) {
-			businesses.add(VisBusinessCountTheJobPostingInTheResumeTotals.INSTANCE);
-			inputs.add(jobPostingThatFound(candidate));
-		}
-		businesses.add(VisBusinessPutTheLinkedinInTheResumeTotals.INSTANCE);
-		inputs.add(allowKey(linkedin));
 		CountDownLatch start = new CountDownLatch(1);
-		ExecutorService executor = Executors.newFixedThreadPool(businesses.size());
-		List<Future<CcpJsonRepresentation>> runs = new ArrayList<>();
-		for (int index = 0; index < businesses.size(); index++) {
-			Callable<CcpJsonRepresentation> execution = new ExecuteAfterTheStart(start, businesses.get(index), inputs.get(index));
-			runs.add(executor.submit(execution));
+		ExecutorService executor = Executors.newFixedThreadPool(SIMULTANEOUS_JOB_POSTINGS + 1);
+		List<Future<?>> runs = new ArrayList<>();
+		for (int jobPosting = 0; jobPosting < SIMULTANEOUS_JOB_POSTINGS; jobPosting++) {
+			Callable<CcpJsonRepresentation> counting = new ExecuteAfterTheStart(start, VisBusinessCountTheJobPostingInTheResumeTotals.INSTANCE, jobPostingThatFound(candidate));
+			runs.add(executor.submit(counting));
 		}
+		// the address enters vis_allow_linkedin_viewing (its after save puts it in the group) at the same moment
+		Callable<Boolean> allowing = new SaveAfterTheStart(start, VisEntityAllowLinkedinViewing.ENTITY, allowKey(linkedin));
+		runs.add(executor.submit(allowing));
 		start.countDown();
-		for (Future<CcpJsonRepresentation> running : runs) {
+		for (Future<?> running : runs) {
 			running.get();
 		}
 		executor.shutdown();
 
-		assertEquals(SIMULTANEOUS_JOB_POSTINGS, jobPostingsOf(linkedin));
+		// every counting and every replacement leaves a single key of the resume, so nothing is lost nor split
+		int underTheAddress = jobPostingsOf(linkedin);
+		int underTheId = jobPostingsOf(resumeId(candidate));
+		assertTrue(underTheAddress + " / " + underTheId, underTheAddress == -1 || underTheId == -1);
+		assertEquals(SIMULTANEOUS_JOB_POSTINGS, Math.max(underTheAddress, underTheId));
+
+		// the next counting reads the address allowed and counts under it, taking the counter of the id over
+		VisBusinessCountTheJobPostingInTheResumeTotals.INSTANCE.execute(jobPostingThatFound(candidate));
+
+		assertEquals(SIMULTANEOUS_JOB_POSTINGS + 1, jobPostingsOf(linkedin));
 		assertEquals(-1, jobPostingsOf(resumeId(candidate)));
 	}
 }
