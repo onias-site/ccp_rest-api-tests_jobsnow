@@ -35,6 +35,7 @@ import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.jn.utils.JnGroupers;
 import com.vis.entities.VisEntityAllowLinkedinViewing;
+import com.vis.services.VisServiceResumeStatistics;
 import com.vis.entities.VisEntityResume;
 import com.vis.entities.VisEntityViewedResume;
 import com.vis.entities.VisEntityVirtualResumeViewsTotals;
@@ -345,6 +346,60 @@ public class ResumeViewsTotalsTest {
 	private static void reactivate(String candidate) {
 		CcpEntity twinEntity = VisEntityResume.ENTITY.getTwinEntity();
 		twinEntity.delete(resumeKey(candidate));
+	}
+
+	/** The row of a key in the ranking of views, or an empty json when the key is not there. */
+	private static CcpJsonRepresentation rankingRowOf(String key) {
+		CcpJsonRepresentation rankings = VisServiceResumeStatistics.GetResumeRankings.execute(CcpOtherConstants.EMPTY_JSON);
+		List<CcpJsonRepresentation> views = rankings.getAsJsonList(new CcpFieldName(VisResumeTotalsGroup.views.name()));
+		for (CcpJsonRepresentation row : views) {
+			String rowKey = row.getAsString(VisBusinessResumeRankings.Fields.key);
+			if (rowKey.equals(key)) {
+				return row;
+			}
+		}
+		return CcpOtherConstants.EMPTY_JSON;
+	}
+
+	@Test
+	public void theRankingShowsTheActiveResumesFromTheGreatestTotalToTheSmallest() {
+		String candidate = this.newCandidate("rankingactive");
+		String linkedin = this.newLinkedin("rankingactive");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+
+		CcpJsonRepresentation row = rankingRowOf(resumeId(candidate));
+
+		assertEquals(row.toString(), 2L, (long) row.getAsLongNumber(VisBusinessResumeRankings.Fields.total));
+		assertFalse(row.toString(), row.getAsBoolean(VisBusinessResumeRankings.Fields.linkedin));
+
+		CcpJsonRepresentation rankings = VisServiceResumeStatistics.GetResumeRankings.execute(CcpOtherConstants.EMPTY_JSON);
+		List<CcpJsonRepresentation> views = rankings.getAsJsonList(new CcpFieldName(VisResumeTotalsGroup.views.name()));
+		long previousTotal = Long.MAX_VALUE;
+		for (CcpJsonRepresentation viewsRow : views) {
+			long total = viewsRow.getAsLongNumber(VisBusinessResumeRankings.Fields.total);
+			assertTrue(views.toString(), total <= previousTotal);
+			previousTotal = total;
+		}
+	}
+
+	@Test
+	public void theRankingShowsTheAllowedAddressAndLeavesTheInactiveResumeOut() {
+		String candidate = this.newCandidate("rankingallowed");
+		String linkedin = this.newLinkedin("rankingallowed");
+		saveResume(candidate, linkedin);
+		allow(linkedin);
+		this.view(linkedin, 1);
+
+		CcpJsonRepresentation row = rankingRowOf(linkedin);
+
+		assertEquals(row.toString(), 1L, (long) row.getAsLongNumber(VisBusinessResumeRankings.Fields.total));
+		assertTrue(row.toString(), row.getAsBoolean(VisBusinessResumeRankings.Fields.linkedin));
+
+		deactivate(candidate);
+
+		assertTrue(rankingRowOf(linkedin).isEmpty());
 	}
 
 	@Test
