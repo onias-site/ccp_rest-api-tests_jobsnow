@@ -229,7 +229,7 @@ public class ResumeViewsTotalsTest {
 		String linkedin = this.newLinkedin("totalsid");
 		saveResume(candidate, linkedin);
 
-		List<String> resumeIds = VisResumeViewsTotals.getResumeIds(linkedin);
+		List<String> resumeIds = VisResumeTotals.getResumeIds(linkedin);
 
 		assertEquals(Arrays.asList(resumeId(candidate)), resumeIds);
 		assertTrue(VisEntityResume.ENTITY.exists(CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate)));
