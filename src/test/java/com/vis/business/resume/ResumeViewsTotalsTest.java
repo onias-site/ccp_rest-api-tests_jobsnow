@@ -3,6 +3,7 @@ package com.vis.business.resume;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,6 +23,8 @@ import com.ccp.constants.CcpOtherConstants;
 import com.ccp.decorators.CcpFieldName;
 import com.ccp.decorators.CcpJsonRepresentation;
 import com.ccp.dependency.injection.CcpDependencyInjection;
+import com.ccp.flow.CcpErrorFlowDisturb;
+import com.ccp.process.CcpProcessStatusDefault;
 import com.ccp.especifications.db.utils.entity.CcpEntity;
 import com.ccp.especifications.db.utils.entity.decorators.engine.CcpEntityMetaData;
 import com.ccp.implementations.db.bulk.elasticsearch.CcpElasticSerchDbBulk;
@@ -352,6 +355,87 @@ public class ResumeViewsTotalsTest {
 	private static CcpJsonRepresentation rankings() {
 		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, "rankinguser@jobsnow.com");
 		return VisServiceResume.GetRankings.execute(session);
+	}
+
+	/** The rankings as the logged-in candidate reads them, with their own place under "mine". */
+	private static CcpJsonRepresentation rankingsOf(String candidate) {
+		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate);
+		return VisServiceResume.GetRankings.execute(session);
+	}
+
+	/** The place of the candidate in the ranking of views. */
+	private static CcpJsonRepresentation viewsPlaceOf(String candidate) {
+		CcpJsonRepresentation rankings = rankingsOf(candidate);
+		CcpJsonRepresentation mine = rankings.getInnerJson(VisBusinessResumeRankings.Fields.mine);
+		return mine.getInnerJson(new CcpFieldName(VisResumeTotalsGroup.views.name()));
+	}
+
+	private static boolean linkedinShownOf(String candidate) {
+		CcpJsonRepresentation rankings = rankingsOf(candidate);
+		CcpJsonRepresentation mine = rankings.getInnerJson(VisBusinessResumeRankings.Fields.mine);
+		return mine.getAsBoolean(VisBusinessResumeRankings.Fields.linkedinAllowed);
+	}
+
+	@Test
+	public void theCandidateSeesTheirPlaceInTheRanking() {
+		String candidate = this.newCandidate("rankingplace");
+		String linkedin = this.newLinkedin("rankingplace");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		this.view(linkedin, 2);
+
+		CcpJsonRepresentation place = viewsPlaceOf(candidate);
+		long position = place.getAsLongNumber(VisBusinessResumeRankings.Fields.position);
+		CcpJsonRepresentation row = rankingRowOf(resumeId(candidate));
+
+		assertTrue(place.toString(), position > 0);
+		assertEquals(place.toString(), 2L, (long) place.getAsLongNumber(VisBusinessResumeRankings.Fields.total));
+		assertEquals(row.toString(), 2L, (long) row.getAsLongNumber(VisBusinessResumeRankings.Fields.total));
+	}
+
+	@Test
+	public void theCheckboxShowsAndHidesTheLinkedinOfTheCandidateKeepingTheirPlace() {
+		String candidate = this.newCandidate("rankingcheckbox");
+		String linkedin = this.newLinkedin("rankingcheckbox");
+		saveResume(candidate, linkedin);
+		this.view(linkedin, 1);
+		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate);
+
+		assertFalse(linkedinShownOf(candidate));
+
+		VisServiceResume.AllowLinkedinViewing.execute(session);
+
+		assertTrue(VisEntityAllowLinkedinViewing.ENTITY.exists(allowKey(linkedin)));
+		assertTrue(linkedinShownOf(candidate));
+		assertEquals(1, countOf(linkedin));
+		assertEquals(1L, (long) viewsPlaceOf(candidate).getAsLongNumber(VisBusinessResumeRankings.Fields.total));
+
+		VisServiceResume.DisallowLinkedinViewing.execute(session);
+
+		assertFalse(VisEntityAllowLinkedinViewing.ENTITY.exists(allowKey(linkedin)));
+		assertFalse(linkedinShownOf(candidate));
+		assertEquals(1, countOf(resumeId(candidate)));
+		assertEquals(1L, (long) viewsPlaceOf(candidate).getAsLongNumber(VisBusinessResumeRankings.Fields.total));
+	}
+
+	@Test
+	public void theCheckboxOfACandidateWithoutResumeIsRefusedWith404AndOfAnInactiveOneWith301() {
+		String candidate = this.newCandidate("rankingnoresume");
+		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate);
+		try {
+			VisServiceResume.AllowLinkedinViewing.execute(session);
+			fail("the linkedin of a candidate without resume was shown");
+		} catch (CcpErrorFlowDisturb e) {
+			assertEquals(e.toString(), CcpProcessStatusDefault.NOT_FOUND, e.status);
+		}
+		saveResume(candidate, this.newLinkedin("rankingnoresume"));
+		deactivate(candidate);
+		try {
+			VisServiceResume.AllowLinkedinViewing.execute(session);
+			fail("the linkedin of an inactive resume was shown");
+		} catch (CcpErrorFlowDisturb e) {
+			assertEquals(e.toString(), CcpProcessStatusDefault.REDIRECT, e.status);
+		}
 	}
 
 	/** The row of a key in the ranking of views, or an empty json when the key is not there. */
