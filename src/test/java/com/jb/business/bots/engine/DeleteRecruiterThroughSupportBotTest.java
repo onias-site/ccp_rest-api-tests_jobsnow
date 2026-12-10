@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -47,7 +48,9 @@ import com.vis.entities.VisEntityRecruiterUnsubscribed;
  * {@code /deleteRecruiter <email>} ({@code /excluirRh}) of the support bot (since 2026-11-30): the operator deletes a
  * recruiter, active or inactive, from {@code vis_recruiter} and from its twin {@code vis_inactive_recruiter}, and records
  * them in {@code vis_recruiter_unsubscribed}, with no confirmation; an e-mail that was not a recruiter is recorded as
- * unsubscribed all the same, and an invalid address writes nothing.
+ * unsubscribed all the same, and an invalid address writes nothing. Since 2026-12-09 it also takes a domain: every
+ * recruiter whose domain is exactly the one typed, active or inactive, is deleted and recorded as unsubscribed, and a
+ * subdomain is left alone.
  */
 public class DeleteRecruiterThroughSupportBotTest {
 
@@ -82,6 +85,12 @@ public class DeleteRecruiterThroughSupportBotTest {
 
 	private final String recruiter = "recrutador.excluido" + this.run + "@empresateste.com.br";
 
+	private final String domain = "dominioexcluido" + this.run + ".com.br";
+
+	private final List<String> recruitersOfTheDomain = List.of("ana@" + this.domain, "bruno@" + this.domain, "carla@" + this.domain);
+
+	private final String recruiterOfTheSubdomain = "diego@rh." + this.domain;
+
 	@BeforeClass
 	public static void resaveBotConfiguration() {
 		List<CcpEntityConfigurator> configurators = Arrays.asList(JbEntityBot.INSTANCE, JnEntityBotCommand.INSTANCE, JnEntityBotCommandStep.INSTANCE, JnEntityBotCommandStepEndMessage.INSTANCE, JnEntityBotCommandName.INSTANCE, VisEntityRecruiterUnsubscribed.INSTANCE);
@@ -111,8 +120,21 @@ public class DeleteRecruiterThroughSupportBotTest {
 
 	@After
 	public void deleteWhatTheTestCreated() {
-		VisEntityRecruiter.ENTITY.deleteAnyWhere(this.recruiterKey());
-		VisEntityRecruiterUnsubscribed.ENTITY.delete(this.unsubscribedKey());
+		List<String> emails = new ArrayList<>(this.recruitersOfTheDomain);
+		emails.add(this.recruiter);
+		emails.add(this.recruiterOfTheSubdomain);
+		for (String email : emails) {
+			VisEntityRecruiter.ENTITY.deleteAnyWhere(recruiterKey(email));
+			VisEntityRecruiterUnsubscribed.ENTITY.delete(unsubscribedKey(email));
+		}
+	}
+
+	private static CcpJsonRepresentation recruiterKey(String email) {
+		return CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, email);
+	}
+
+	private static CcpJsonRepresentation unsubscribedKey(String email) {
+		return CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiterUnsubscribed.Fields.email, email);
 	}
 
 	private CcpJsonRepresentation recruiterKey() {
@@ -174,7 +196,7 @@ public class DeleteRecruiterThroughSupportBotTest {
 
 		String reply = this.operatorTypes("/deleteRecruiter " + invalid);
 
-		assertEquals("O e-mail " + invalid + " não é válido. Nenhum recrutador foi excluído.", reply);
+		assertEquals("O texto " + invalid + " não é um e-mail nem um domínio válido. Nenhum recrutador foi excluído.", reply);
 		CcpJsonRepresentation unsubscribedKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiterUnsubscribed.Fields.email, invalid);
 		assertFalse(VisEntityRecruiterUnsubscribed.ENTITY.exists(unsubscribedKey));
 	}
@@ -189,6 +211,83 @@ public class DeleteRecruiterThroughSupportBotTest {
 				.put(JnJsonInstantMessengerFields.botName, JbBotType.support)
 				.put(JnJsonInstantMessengerFields.chatId, SUPPORT_CHAT);
 		assertFalse(JbEntityBotCommandStepSession.ENTITY.exists(session));
+	}
+
+	/**
+	 * A domain, typed with capitals, deletes every recruiter of it, active or inactive, and records each one as
+	 * unsubscribed; the recruiter of a subdomain stays.
+	 */
+	@Test
+	public void aDomainDeletesEveryRecruiterOfIt() {
+		for (String email : this.recruitersOfTheDomain) {
+			saveAnActiveRecruiter(email);
+		}
+		String inactive = this.recruitersOfTheDomain.get(2);
+		VisEntityRecruiter.ENTITY.delete(recruiterKey(inactive));
+		assertTrue(VisEntityRecruiter.ENTITY.getTwinEntity().exists(recruiterKey(inactive)));
+		saveAnActiveRecruiter(this.recruiterOfTheSubdomain);
+		refreshTheRecruiters();
+
+		String reply = this.operatorTypes("/excluirRh " + this.domain.toUpperCase());
+
+		assertEquals("Os 3 recrutadores do domínio " + this.domain + " foram excluídos e marcados como descadastrados.", reply);
+		for (String email : this.recruitersOfTheDomain) {
+			assertGoneAndUnsubscribed(email);
+		}
+		assertTrue("the recruiter of the subdomain was deleted", VisEntityRecruiter.ENTITY.exists(recruiterKey(this.recruiterOfTheSubdomain)));
+		assertFalse("the recruiter of the subdomain was unsubscribed", VisEntityRecruiterUnsubscribed.ENTITY.exists(unsubscribedKey(this.recruiterOfTheSubdomain)));
+	}
+
+	/** A domain without recruiters writes nothing and the operator is told so. */
+	@Test
+	public void aDomainWithoutRecruitersDeletesNothing() {
+		String reply = this.operatorTypes("/deleteRecruiter " + this.domain);
+
+		assertEquals("Nenhum recrutador, ativo ou inativo, tem o domínio " + this.domain + ". Nada foi excluído.", reply);
+		for (String email : this.recruitersOfTheDomain) {
+			assertFalse(VisEntityRecruiterUnsubscribed.ENTITY.exists(unsubscribedKey(email)));
+		}
+	}
+
+	/** A text that is not a valid domain is refused like an invalid e-mail. */
+	@Test
+	public void anInvalidDomainIsRefused() {
+		String invalid = "dominiosemponto" + this.run;
+
+		String reply = this.operatorTypes("/deleteRecruiter " + invalid);
+
+		assertEquals("O texto " + invalid + " não é um e-mail nem um domínio válido. Nenhum recrutador foi excluído.", reply);
+	}
+
+	/** After a domain the session is over too. */
+	@Test
+	public void theSessionEndsAfterADomain() {
+		this.operatorTypes("/deleteRecruiter " + this.domain);
+
+		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON
+				.put(JnJsonInstantMessengerFields.botName, JbBotType.support)
+				.put(JnJsonInstantMessengerFields.chatId, SUPPORT_CHAT);
+		assertFalse(JbEntityBotCommandStepSession.ENTITY.exists(session));
+	}
+
+	private static void saveAnActiveRecruiter(String email) {
+		CcpJsonRepresentation loginRecruiter = recruiterKey(email).put(VisEntityRecruiter.Fields.source, VisEntityRecruiter.Sources.login.name());
+		VisEntityRecruiter.ENTITY.save(VisBusinessPrepareRecruiter.INSTANCE.execute(loginRecruiter));
+		assertTrue(VisEntityRecruiter.ENTITY.exists(recruiterKey(email)));
+	}
+
+	/** The query of the domain reads both sides: what the test saved must be visible to it. */
+	private static void refreshTheRecruiters() {
+		String recruitersIndex = VisEntityRecruiter.ENTITY.getEntityMetaData().entityName;
+		String inactiveRecruitersIndex = VisEntityRecruiter.ENTITY.getTwinEntity().getEntityMetaData().entityName;
+		ElasticsearchLocal.refresh(recruitersIndex);
+		ElasticsearchLocal.refresh(inactiveRecruitersIndex);
+	}
+
+	private static void assertGoneAndUnsubscribed(String email) {
+		assertFalse(email + " still in vis_recruiter", VisEntityRecruiter.ENTITY.exists(recruiterKey(email)));
+		assertFalse(email + " still in vis_inactive_recruiter", VisEntityRecruiter.ENTITY.getTwinEntity().exists(recruiterKey(email)));
+		assertTrue(email + " not in vis_recruiter_unsubscribed", VisEntityRecruiterUnsubscribed.ENTITY.exists(unsubscribedKey(email)));
 	}
 
 	private void saveAnActiveRecruiter() {
