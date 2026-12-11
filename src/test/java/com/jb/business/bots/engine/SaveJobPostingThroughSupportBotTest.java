@@ -62,6 +62,12 @@ import com.jn.utils.JnGroupers;
 import com.ccp.especifications.db.utils.entity.decorators.enums.CcpEntityExpurgableOptions;
 import com.vis.business.job.posting.VisBusinessFindTheMostCoveredSkills;
 import com.vis.business.job.posting.VisBusinessJobPostingsOfTheResume;
+import com.ccp.hash.CcpHashAlgorithm;
+import com.ccp.decorators.CcpStringDecorator;
+import com.vis.json.fields.validation.VisJsonFieldsSkills;
+import com.vis.business.recruiter.resumes.VisRecruiterResumesFields;
+import com.vis.business.job.posting.VisBusinessBuildTheCandidateJobPostingsEmail;
+import com.vis.business.job.posting.VisBusinessJobPostingsOfTheLastDays;
 import com.vis.business.job.posting.VisBusinessSaveTheResumeFilterOfTheJobPosting;
 import com.vis.business.resume.filter.VisBusinessCountTheResumesOfTheFilter;
 import com.vis.business.resume.filter.VisBusinessGetTheResumeFilter;
@@ -1354,6 +1360,104 @@ public class SaveJobPostingThroughSupportBotTest {
 		for (CcpJsonRepresentation jobPosting : ofTheBroad) {
 			assertFalse("a resume with only the broader skills sees the job posting", recordId.equals(jobPosting.getAsString(JnJsonCommonsFields.id)));
 		}
+	}
+
+	/**
+	 * The monthly e-mail of the job postings to the candidates (2026-12-11) takes the job postings of the last 7 days the
+	 * tab "posts" shows: the owner of a resume found by the search sees the job posting; a candidate of the legacy index
+	 * without a resume, whose skills (found in the old text, without type) are the required ones, sees it too; 8 days later
+	 * it is gone.
+	 */
+	@Test
+	public void theJobPostingsOfTheLastDaysGoToTheOwnerAndToTheLegacyCandidateWithTheSkills() {
+		String text = "Vaga " + this.run + " para pessoa desenvolvedora com Python, Django, PostgreSQL e Docker, trabalhando com "
+				+ "integracoes e filas, contrato PJ, inicio imediato e trabalho remoto. WhatsApp (11) 98765-4321.";
+		CcpJsonRepresentation textInput = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, text);
+		CcpJsonRepresentation skillsOfTheText = VisBusinessFindTheSkillsOfTheJobPosting.INSTANCE.execute(textInput);
+		List<String> requestedSkills = skillsOfTheText.getAsStringList(VisBusinessFindTheSkillsOfTheJobPosting.Fields.requestedSkills);
+		this.saveResume("monthly", requestedSkills.toArray(new String[0]));
+		String grouperIndex = JnEntityGrouper.ENTITY.getEntityMetaData().entityName;
+		ElasticsearchLocal.refresh(grouperIndex);
+		CcpJsonRepresentation withTheSkills = skillsOfTheText.put(VisEntityJobPosting.Fields.description, text);
+		CcpJsonRepresentation withThePossibleSkills = VisBusinessFindTheMostCoveredSkills.INSTANCE.execute(withTheSkills);
+		CcpJsonRepresentation withTheFilter = VisBusinessSaveTheResumeFilterOfTheJobPosting.INSTANCE.execute(withThePossibleSkills);
+		String filterId = withTheFilter.getAsString(VisBusinessSaveTheResumeFilterOfTheJobPosting.Fields.filterId).split("_")[0];
+		VisBusinessCountTheResumesOfTheFilter.getCache(filterId).delete();
+		this.operatorTypes("/saveJobPosting");
+		this.operatorTypes(text);
+		CcpJsonRepresentation key = this.keyOf(text);
+		this.savedJobPostings.add(key);
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(key);
+		String recordId = VisEntityJobPosting.ENTITY.calculateId(saved);
+		List<String> requiredSkills = saved.getAsStringList(VisEntityJobPosting.Fields.requiredSkills);
+		ElasticsearchLocal.refresh(grouperIndex);
+		long now = System.currentTimeMillis();
+
+		// the owner, with the resume as stored
+		String ownerEmail = "jobposting.monthly." + this.run + "@jobsnow.com";
+		CcpJsonRepresentation ownerKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, ownerEmail);
+		CcpJsonRepresentation ownerResume = VisEntityResume.ENTITY.getOneById(ownerKey);
+		String ownerId = VisEntityResume.ENTITY.getJsonWithHandledPrimaryKey(ownerKey).getAsString(VisEntityResume.Fields.email);
+		assertTrue("the owner sees the job posting of the last days", this.lastDaysHave(ownerId, ownerResume, now, recordId));
+
+		// a candidate of the legacy index: no resume, the skills of the old text without type
+		List<CcpJsonRepresentation> legacySkills = new ArrayList<>();
+		for (String requiredSkill : requiredSkills) {
+			legacySkills.add(CcpOtherConstants.EMPTY_JSON.put(VisJsonFieldsSkills.skill, requiredSkill));
+		}
+		CcpJsonRepresentation legacyResume = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.skill, legacySkills);
+		String legacyId = new CcpStringDecorator("legacy." + this.run + "@jobsnow.com").email().hash().asString(CcpHashAlgorithm.SHA1);
+		assertTrue("the legacy candidate with the required skills sees the job posting", this.lastDaysHave(legacyId, legacyResume, now, recordId));
+
+		// 8 days later the job posting is out of the 7 days
+		long eightDaysLater = now + 8L * 24 * 60 * 60 * 1000;
+		assertFalse("a job posting older than 7 days is left out", this.lastDaysHave(ownerId, ownerResume, eightDaysLater, recordId));
+	}
+
+	private boolean lastDaysHave(String resumeId, CcpJsonRepresentation resume, long end, String recordId) {
+		CcpJsonRepresentation input = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessJobPostingsOfTheLastDays.Fields.resumeId, resumeId)
+				.put(VisBusinessJobPostingsOfTheLastDays.Fields.resume, resume)
+				.put(VisBusinessJobPostingsOfTheLastDays.Fields.timestamp, end);
+		List<CcpJsonRepresentation> jobPostings = VisBusinessJobPostingsOfTheLastDays.INSTANCE.execute(input)
+				.getAsJsonList(VisBusinessJobPostingsOfTheLastDays.Fields.jobPostings);
+		return jobPostings.stream().anyMatch(jobPosting -> recordId.equals(jobPosting.getAsString(JnJsonCommonsFields.id)));
+	}
+
+	/**
+	 * The e-mail shows the first 10 job postings, each one with the moment of its publishing and its text escaped and
+	 * without links, and the button "see all" only when more were found (2026-12-11).
+	 */
+	@Test
+	public void theEmailShowsTheFirstTenJobPostingsAndSeeAllOnlyWhenThereAreMore() {
+		List<CcpJsonRepresentation> twelve = new ArrayList<>();
+		for (int index = 0; index < 12; index++) {
+			twelve.add(CcpOtherConstants.EMPTY_JSON
+					.put(VisEntityJobPosting.Fields.description, "Vaga " + index + " <b>Java</b> {email} https://site.com/" + index)
+					.put(JnJsonCommonsFields.timestamp, 1_765_000_000_000L + index)
+					.put(JnJsonCommonsFields.id, "id" + index));
+		}
+		CcpJsonRepresentation withTwelve = this.buildTheEmail(twelve);
+		String list = withTwelve.getAsString(VisBusinessBuildTheCandidateJobPostingsEmail.Fields.jobPostingsList);
+		assertEquals(12, withTwelve.getAsIntegerNumber(VisBusinessBuildTheCandidateJobPostingsEmail.Fields.totalJobPostings).intValue());
+		assertEquals("10 cards", 10, list.split("Vaga \\d+ · publicada em", -1).length - 1);
+		assertFalse("the 11th is not shown", list.contains("Vaga 10 &lt;b&gt;"));
+		assertFalse("no link in the cards", list.contains("<a "));
+		assertTrue("the text is escaped", list.contains("&lt;b&gt;Java&lt;/b&gt; &#123;email&#125;"));
+		String seeAll = withTwelve.getAsString(VisBusinessBuildTheCandidateJobPostingsEmail.Fields.seeAllJobPostings);
+		assertTrue(seeAll.contains("https://onias.site/meus-dados/vagas?tab=posts"));
+		assertTrue(seeAll.contains("Ver todas as 12 vagas"));
+
+		CcpJsonRepresentation withTwo = this.buildTheEmail(twelve.subList(0, 2));
+		assertEquals("", withTwo.getAsString(VisBusinessBuildTheCandidateJobPostingsEmail.Fields.seeAllJobPostings));
+	}
+
+	private CcpJsonRepresentation buildTheEmail(List<CcpJsonRepresentation> jobPostings) {
+		CcpJsonRepresentation input = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessJobPostingsOfTheLastDays.Fields.jobPostings, jobPostings)
+				.put(JnJsonCommonsFields.language, "portuguese")
+				.put(VisRecruiterResumesFields.frontendUrl, "https://onias.site");
+		return VisBusinessBuildTheCandidateJobPostingsEmail.INSTANCE.execute(input);
 	}
 
 	private CcpJsonRepresentation jobPostingsOfTheResume(String name) {
