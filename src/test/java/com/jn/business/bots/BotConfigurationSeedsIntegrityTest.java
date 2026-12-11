@@ -69,6 +69,7 @@ public class BotConfigurationSeedsIntegrityTest {
 		seeds.addAll(com.vis.entities.VisEntityRecruiterSignUpReturn.INSTANCE.getFirstRecordsToInsert());
 		seeds.addAll(com.vis.entities.VisEntityRecruiterUnsubscribed.INSTANCE.getFirstRecordsToInsert());
 		seeds.addAll(com.vis.entities.VisEntityJobPosting.INSTANCE.getFirstRecordsToInsert());
+		seeds.addAll(com.vis.entities.VisEntityJobPostingReport.INSTANCE.getFirstRecordsToInsert());
 		return seeds;
 	}
 
@@ -155,6 +156,7 @@ public class BotConfigurationSeedsIntegrityTest {
 		texts.addAll(java.util.Arrays.asList(com.vis.business.bots.linkedin.VisSupportVerifyLinkedinMessages.values()));
 		texts.addAll(java.util.Arrays.asList(com.vis.business.bots.recruiter.VisSupportSaveRecruiterMessages.values()));
 		texts.addAll(java.util.Arrays.asList(com.vis.business.bots.recruiter.VisSupportDeleteRecruiterMessages.values()));
+		texts.addAll(java.util.Arrays.asList(com.vis.business.bots.job.report.VisSupportVerifyFakeJobPostingMessages.values()));
 		for (JnSystemMessage text : texts) {
 			String name = text.getSystemMessageName();
 			assertTrue(name + " in Portuguese", seededTexts.contains(name + "/" + JnLanguage.portuguese.name()));

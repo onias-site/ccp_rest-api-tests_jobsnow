@@ -1,0 +1,19 @@
+{
+	"mappings": {
+		"dynamic": "strict",
+		"properties": {
+			"email": {
+				"type": "keyword"
+			},
+			"postId": {
+				"type": "keyword"
+			},
+			"type": {
+				"type": "keyword"
+			},
+			"contactLink": {
+				"type": "keyword"
+			}
+		}
+	}
+}

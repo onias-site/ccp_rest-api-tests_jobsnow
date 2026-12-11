@@ -1,0 +1,16 @@
+{
+	"mappings": {
+		"dynamic": "strict",
+		"properties": {
+			"email": {
+				"type": "keyword"
+			},
+			"result": {
+				"type": "keyword"
+			},
+			"type": {
+				"type": "keyword"
+			}
+		}
+	}
+}

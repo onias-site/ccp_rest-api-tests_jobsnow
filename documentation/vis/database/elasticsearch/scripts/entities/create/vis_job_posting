@@ -40,6 +40,9 @@
 			},
 			"publishingMinute": {
 				"type": "integer"
+			},
+			"posterEmail": {
+				"type": "keyword"
 			}
 		}
 	}
