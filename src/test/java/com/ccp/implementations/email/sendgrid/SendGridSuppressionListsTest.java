@@ -103,7 +103,10 @@ public class SendGridSuppressionListsTest {
 		SendGridSuppressionListHandler handler = new SendGridSuppressionListHandler(0, NEVER);
 		String url = this.start(handler);
 
-		for (CcpEmailSuppressionList suppressionList : CcpEmailSuppressionList.values()) {
+		// data_exclusion is not a list of the provider: the owners of its addresses asked for the exclusion of their data
+		List<CcpEmailSuppressionList> providerLists = Arrays.asList(CcpEmailSuppressionList.bounces, CcpEmailSuppressionList.blocks,
+				CcpEmailSuppressionList.invalid_emails, CcpEmailSuppressionList.spam_reports);
+		for (CcpEmailSuppressionList suppressionList : providerLists) {
 			getReader().getSuppressedEmails("token", url, suppressionList);
 		}
 

@@ -188,7 +188,9 @@ public class OnLoadingTheEmailSuppressions {
 
 		this.load();
 
-		assertEquals(CcpEmailSuppressionList.values().length, this.provider.startTimes.size());
+		// every list of the provider; data_exclusion is not one: the owners of its addresses asked for the exclusion of their data
+		int providerLists = CcpEmailSuppressionList.values().length - 1;
+		assertEquals(providerLists, this.provider.startTimes.size());
 		long distance = nowInSeconds - this.provider.startTimes.get(0);
 		assertTrue("distance: " + distance, Math.abs(distance - 7 * 86_400) < 60);
 	}
