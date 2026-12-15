@@ -6,6 +6,15 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.util.List;
+import java.util.Arrays;
+import java.util.stream.Collectors;
+import com.ccp.especifications.instant.messenger.CcpInstantMessenger;
+import com.jn.utils.JnGroupers;
+import com.jn.utils.JnDeleteKeysFromCache;
+import com.jn.db.bulk.JnExecuteBulkOperation;
+import com.ccp.especifications.db.utils.entity.decorators.engine.SilentInstantMessenger;
+import com.vis.entities.VisEntityResume;
+import com.vis.entities.VisEntityVirtualDddGrouper;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -43,13 +52,15 @@ import com.vis.entities.VisEntityRecruiterUnsubscribed;
  * The exclusion of the data of an e-mail asked from the privacy policy page (since 2026-12-14): the request e-mails a token
  * ({@code jn_data_exclusion_request_pending}); a wrong token gets 404; the right one moves the request to
  * {@code jn_data_exclusion_request_solved}, suppresses the e-mail and deletes it from the entities of jn, js and vis whose only
- * primary key field is {@code email}, main and twin sides; confirming again gets 409, and so does the same request saved again.
+ * primary key field is {@code email}, main and twin sides, through the entity, so that its side effects run (the groups
+ * of jn_grouper the resume leaves, the e-mail of the resume deleted); confirming again gets 409, and so does the same request saved again.
  * The messaging runs in the same thread ({@code syncMensageriaListener}), so everything is done when the service returns.
  */
 public class OnRequestingTheExclusionOfTheData {
 
 	static {
 		CcpInstanceProvider<CcpEmailProvider> email = () -> RecordingEmailSender.INSTANCE;
+		CcpInstanceProvider<CcpInstantMessenger> telegram = () -> SilentInstantMessenger.INSTANCE;
 		CcpDependencyInjection.removeAllDependencies();
 		CcpDependencyInjection.loadAllDependencies(
 				CcpLocalInstances.syncMensageriaListener,
@@ -62,8 +73,11 @@ public class OnRequestingTheExclusionOfTheData {
 				CcpElasticSerchDbBulk.INSTANCE,
 				CcpElasticSearchCrud.INSTANCE,
 				CcpGsonJsonHandler.INSTANCE,
-				CcpApacheMimeHttp.INSTANCE
+				CcpApacheMimeHttp.INSTANCE,
+				telegram
 		);
+		// the e-mail templates of the resume (its delete tells the owner), as CcpCreateEntities seeds them
+		JnExecuteBulkOperation.INSTANCE.executeBulk(VisEntityResume.INSTANCE.getFirstRecordsToInsert(), JnDeleteKeysFromCache.INSTANCE);
 	}
 
 	/** The token in the e-mail: the only bold text of 8 letters and numbers. */
@@ -181,5 +195,57 @@ public class OnRequestingTheExclusionOfTheData {
 		assertEquals(CcpEmailSuppressionList.data_exclusion.name(), listName);
 
 		assertEquals(409, this.confirmationStatus(token));
+	}
+
+	/** The children of the resume in the group of a ddd, on one side of the grouper. */
+	private List<String> resumeInTheDddGroup(boolean twinSide, int ddd, String resumeId) {
+		String parentName = VisEntityVirtualDddGrouper.ENTITY.getEntityMetaData().entityName;
+		String childName = VisEntityResume.ENTITY.getEntityMetaData().entityName;
+		CcpJsonRepresentation combination = CcpOtherConstants.EMPTY_JSON.put(VisEntityVirtualDddGrouper.Fields.ddd, ddd);
+		String parentId = VisEntityVirtualDddGrouper.ENTITY.calculateId(combination);
+		List<String> children = JnGroupers.getChildren(twinSide, parentName, childName, parentId);
+		return children.stream().filter(child -> child.contains(resumeId)).collect(Collectors.toList());
+	}
+
+	/**
+	 * The exclusion deletes through the entity, so its decorators and side effects run: the resume leaves its groups of
+	 * jn_grouper and its owner receives the e-mail of the resume deleted, before the suppression of the e-mail.
+	 */
+	@Test
+	public void theExclusionRunsTheSideEffectsOfTheEntities() {
+		CcpJsonRepresentation english = new CcpJsonRepresentation("{\"name\":\"English\",\"level\":2,\"id\":0}");
+		CcpJsonRepresentation skill = new CcpJsonRepresentation("{\"skill\":\"JAVA\",\"word\":\"JAVA\",\"type\":\"skillsFromResume\",\"category\":\"skillsFromText\",\"parent\":[\"JVM\"]}");
+		CcpJsonRepresentation resume = this.emailJson()
+				.put(VisEntityResume.Fields.ddd, Arrays.asList(11))
+				.put(VisEntityResume.Fields.desiredJob, "developer")
+				.put(VisEntityResume.Fields.disponibility, 5)
+				.put(VisEntityResume.Fields.experience, 4)
+				.put(VisEntityResume.Fields.linkedinAddress, "https://www.linkedin.com/in/onias")
+				.put(VisEntityResume.Fields.resumeType, 1)
+				.put(VisEntityResume.Fields.temporallyJobTime, 0)
+				.put(VisEntityResume.Fields.pj, 9_000)
+				.put(VisEntityResume.Fields.skill, Arrays.asList(skill))
+				.put(VisEntityResume.Fields.spokenLanguage, Arrays.asList(english));
+		VisEntityResume.ENTITY.save(resume);
+		CcpJsonRepresentation stored = VisEntityResume.ENTITY.getOneById(this.emailJson());
+		String resumeId = VisEntityResume.ENTITY.calculateId(stored);
+		assertEquals(1, this.resumeInTheDddGroup(false, 11, resumeId).size());
+		// the e-mail of the save of the resume is not the one of the token
+		RecordingEmailSender.MESSAGES.clear();
+
+		String token = this.requestAndReadTheToken();
+		RecordingEmailSender.SENT.clear();
+		assertEquals(200, this.confirmationStatus(token));
+
+		assertFalse(VisEntityResume.ENTITY.exists(this.emailJson()));
+		assertFalse(VisEntityResume.ENTITY.getTwinEntity().exists(this.emailJson()));
+		assertTrue("main side of the grouper", this.resumeInTheDddGroup(false, 11, resumeId).isEmpty());
+		assertTrue("twin side of the grouper", this.resumeInTheDddGroup(true, 11, resumeId).isEmpty());
+
+		String expectedRecipient = "[" + this.email + "]";
+		List<String> sentToTheOwner = RecordingEmailSender.SENT.stream().filter(sent -> sent.startsWith(expectedRecipient)).collect(Collectors.toList());
+		assertEquals(sentToTheOwner.toString(), 1, sentToTheOwner.size());
+		assertTrue(sentToTheOwner.get(0), sentToTheOwner.get(0).endsWith("| Os dados do seu currículo foram excluídos"));
+		assertTrue(JnEntityEmailSuppressed.ENTITY.exists(this.emailJson()));
 	}
 }
