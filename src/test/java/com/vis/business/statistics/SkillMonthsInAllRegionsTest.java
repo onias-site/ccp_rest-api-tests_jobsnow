@@ -24,7 +24,6 @@ import com.jn.entities.JnEntityGrouper;
 import com.jn.utils.JnDeleteKeysFromCache;
 import com.vis.business.telegram.VisStatisSkillAllRegionsGroups;
 import com.vis.entities.VisEntityStatisSkillLineChart;
-import com.vis.services.VisServiceSkillStatistics;
 
 /**
  * The months of a skill in every region and seniority: the group of {@code vis_statis_skill_all_regions} sums the points
@@ -100,7 +99,7 @@ public class SkillMonthsInAllRegionsTest {
 		JnExecuteBulkOperation.INSTANCE.executeBulk(items, JnDeleteKeysFromCache.INSTANCE);
 
 		CcpJsonRepresentation input = CcpOtherConstants.EMPTY_JSON.put(VisBusinessMonthsOfTheSkillInAllRegions.Fields.skill, SKILL.toLowerCase());
-		var response = new CcpJsonRepresentation(VisServiceSkillStatistics.GetMonthsOfTheSkillInAllRegions.execute(input.content));
+		var response = new CcpJsonRepresentation(VisBusinessMonthsOfTheSkillInAllRegions.INSTANCE.executeFromTheEndpoint(input.content));
 
 		assertEquals(SKILL, response.getAsString(VisBusinessMonthsOfTheSkillInAllRegions.Fields.skill));
 		assertEquals(2, response.getAsStringList(VisBusinessMonthsOfTheSkillInAllRegions.Fields.months).size());
@@ -109,14 +108,14 @@ public class SkillMonthsInAllRegionsTest {
 	@Test
 	public void aSkillWithNoPositionHasNoMonth() {
 		CcpJsonRepresentation input = CcpOtherConstants.EMPTY_JSON.put(VisBusinessMonthsOfTheSkillInAllRegions.Fields.skill, "NOSKILLWITHTHISNAME123");
-		var response = new CcpJsonRepresentation(VisServiceSkillStatistics.GetMonthsOfTheSkillInAllRegions.execute(input.content));
+		var response = new CcpJsonRepresentation(VisBusinessMonthsOfTheSkillInAllRegions.INSTANCE.executeFromTheEndpoint(input.content));
 
 		assertTrue(response.getAsStringList(VisBusinessMonthsOfTheSkillInAllRegions.Fields.months).isEmpty());
 	}
 
 	@Test
 	public void theDictionaryGivesEverySkillInOrder() {
-		var response = new CcpJsonRepresentation(VisServiceSkillStatistics.GetSkillsOfTheDictionary.execute(CcpOtherConstants.EMPTY_JSON.content));
+		var response = new CcpJsonRepresentation(VisBusinessSkillsOfTheDictionary.INSTANCE.executeFromTheEndpoint(CcpOtherConstants.EMPTY_JSON.content));
 		List<String> skills = response.getAsStringList(VisBusinessSkillsOfTheDictionary.Fields.skills);
 
 		assertTrue(skills.contains("JAVA"));

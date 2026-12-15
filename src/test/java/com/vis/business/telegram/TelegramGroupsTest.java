@@ -22,7 +22,6 @@ import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.jn.entities.JnEntitySystemParameter;
 import com.vis.entities.VisEntityStatisSkillPieChart;
-import com.vis.services.VisServiceSkillStatistics;
 
 /** The links of the Telegram groups are a record of {@code jn_system_parameter}, seeded by the vis and read by id. */
 public class TelegramGroupsTest {
@@ -57,7 +56,7 @@ public class TelegramGroupsTest {
 	public void theServiceListsEveryLinkOfTheRecord() {
 		JnEntitySystemParameter.ENTITY.save(VisTelegramSystemParameters.getGroupsRecord());
 
-		var response = VisServiceSkillStatistics.GetTelegramGroups.execute(CcpOtherConstants.EMPTY_JSON.content);
+		var response = VisBusinessTelegramGroups.INSTANCE.executeFromTheEndpoint(CcpOtherConstants.EMPTY_JSON.content);
 
 		CcpJsonRepresentation json = new CcpJsonRepresentation(response);
 		List<String> links = json.getAsStringList(VisBusinessTelegramGroups.Fields.groups);

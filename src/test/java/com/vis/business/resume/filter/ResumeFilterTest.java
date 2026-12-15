@@ -51,7 +51,6 @@ import com.vis.entities.VisEntityResume;
 import com.vis.entities.VisEntityResumeFilter;
 import com.vis.entities.VisEntityResumeFilterDescription;
 import com.vis.json.fields.validation.VisJsonFieldsResumeFilter;
-import com.vis.services.VisServiceResumeFilter;
 
 /**
  * Proves the search of resumes by filters of the screen "Currículos - Buscar" and of the position form (since
@@ -141,7 +140,7 @@ public class ResumeFilterTest {
 	private static CcpJsonRepresentation search(CcpJsonRepresentation filters) {
 		// como numa requisição HTTP: os números chegam do texto JSON
 		CcpJsonRepresentation parsed = new CcpJsonRepresentation(filters.asUgglyJson());
-		CcpJsonRepresentation response = VisServiceResumeFilter.SearchResumes.execute(parsed);
+		CcpJsonRepresentation response = VisBusinessSearchResumesByTheFilter.INSTANCE.execute(parsed);
 		return response;
 	}
 
@@ -152,7 +151,7 @@ public class ResumeFilterTest {
 
 	private static CcpJsonRepresentation filtersOfTheId(String filterId) {
 		CcpJsonRepresentation json = CcpOtherConstants.EMPTY_JSON.put(VisBusinessGetTheResumeFilter.Fields.id, filterId);
-		CcpJsonRepresentation filters = VisServiceResumeFilter.GetResumeFilter.execute(json);
+		CcpJsonRepresentation filters = VisBusinessGetTheResumeFilter.INSTANCE.execute(json);
 		return filters;
 	}
 
@@ -292,7 +291,7 @@ public class ResumeFilterTest {
 		CcpJsonRepresentation json = CcpOtherConstants.EMPTY_JSON
 				.put(VisBusinessGetTheResumeFilter.Fields.id, filterId)
 				.put(VisBusinessGetTheResumeFilter.Fields.email, email);
-		CcpJsonRepresentation filters = VisServiceResumeFilter.GetResumeFilter.execute(json);
+		CcpJsonRepresentation filters = VisBusinessGetTheResumeFilter.INSTANCE.execute(json);
 		return filters;
 	}
 
@@ -301,7 +300,7 @@ public class ResumeFilterTest {
 				.put(VisEntityResumeFilterDescription.Fields.filterId, filterId)
 				.put(VisEntityResumeFilterDescription.Fields.email, email)
 				.put(VisEntityResumeFilterDescription.Fields.description, description);
-		CcpJsonRepresentation response = VisServiceResumeFilter.SaveResumeFilterDescription.execute(json);
+		CcpJsonRepresentation response = VisBusinessSaveTheResumeFilterDescription.INSTANCE.execute(json);
 		assertEquals("the answer is the id of the filters", filterId, response.getAsString(VisEntityResumeFilterDescription.Fields.filterId));
 		return json;
 	}

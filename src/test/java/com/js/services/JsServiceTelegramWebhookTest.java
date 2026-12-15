@@ -103,7 +103,7 @@ public class JsServiceTelegramWebhookTest {
 	private void assertRefused(Map<String, Object> request) {
 		long publishedBefore = this.publishedUpdates();
 		try {
-			JsServiceTelegramWebhook.ReceiveTelegramUpdate.execute(request);
+			JsServiceTelegramWebhook.ReceiveTelegramUpdate.executeFromTheEndpoint(request);
 			fail("the request was accepted");
 		} catch (CcpErrorFlowDisturb e) {
 			assertEquals(JsProcessStatusTelegramWebhook.invalidWebhookSecret, e.status);
@@ -118,7 +118,7 @@ public class JsServiceTelegramWebhookTest {
 		String secret = JsTelegramWebhookSecret.INSTANCE.getSecret(SUPPORT);
 		long publishedBefore = this.publishedUpdates();
 
-		Map<String, Object> answer = JsServiceTelegramWebhook.ReceiveTelegramUpdate.execute(this.request(SUPPORT, secret));
+		Map<String, Object> answer = JsServiceTelegramWebhook.ReceiveTelegramUpdate.executeFromTheEndpoint(this.request(SUPPORT, secret));
 
 		assertTrue(answer.isEmpty());
 		assertEquals("the update did not go through the queue", publishedBefore + 1, this.publishedUpdates());
@@ -177,7 +177,7 @@ public class JsServiceTelegramWebhookTest {
 
 	@Test(expected = CcpJsonValidationError.class)
 	public void anUnknownBotIsRefused() {
-		JsServiceTelegramWebhook.ReceiveTelegramUpdate.execute(this.request("unknownBot", "any"));
+		JsServiceTelegramWebhook.ReceiveTelegramUpdate.executeFromTheEndpoint(this.request("unknownBot", "any"));
 	}
 
 	@Test(expected = CcpJsonValidationError.class)
@@ -185,6 +185,6 @@ public class JsServiceTelegramWebhookTest {
 		CcpJsonRepresentation request = CcpOtherConstants.EMPTY_JSON
 				.put(JnJsonInstantMessengerFields.botName, SUPPORT)
 				.put(JsBusinessValidateTelegramWebhookSecret.Fields.webhookSecret, "any");
-		JsServiceTelegramWebhook.ReceiveTelegramUpdate.execute(request.content);
+		JsServiceTelegramWebhook.ReceiveTelegramUpdate.executeFromTheEndpoint(request.content);
 	}
 }

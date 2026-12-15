@@ -47,7 +47,6 @@ import com.js.services.JsServiceGrouper;
 import com.vis.entities.VisEntityPosition;
 import com.vis.entities.VisEntityPositionInterest;
 import com.vis.entities.VisEntityPositionResumeSent;
-import com.vis.services.VisServicePosition;
 
 /**
  * 2026-11-21: the actions of the screen "Meu Recrutamento - Vagas" over the positions of the logged-in user (the e-mail
@@ -154,7 +153,7 @@ public class PositionsOfTheRecruiterActionsTest {
 		CcpJsonRepresentation asked = CcpOtherConstants.EMPTY_JSON
 				.put(VisBusinessPositionTitleInUse.Fields.email, this.userEmail)
 				.put(VisBusinessPositionTitleInUse.Fields.title, positionTitle);
-		return VisServicePosition.PositionTitleInUse.execute(asked);
+		return VisBusinessPositionTitleInUse.INSTANCE.execute(asked);
 	}
 
 	/**
@@ -165,7 +164,7 @@ public class PositionsOfTheRecruiterActionsTest {
 	 */
 	@Test
 	public void theRenamingReplacesThePositionAndCarriesTheResumesAlreadySent() {
-		VisServicePosition.CreatePosition.execute(this.input(DESCRIPTION));
+		VisBusinessCreatePosition.INSTANCE.execute(this.input(DESCRIPTION));
 		CcpJsonRepresentation created = this.theOnlyActivePosition();
 		assertEquals("the month of the creation", VisPositionOfTheRecruiter.getCurrentYearMonth(), created.getAsString(VisEntityPosition.Fields.yearMonth));
 		this.titleInUse(this.title);
@@ -183,7 +182,7 @@ public class PositionsOfTheRecruiterActionsTest {
 			CcpJsonRepresentation renaming = this.input(OTHER_DESCRIPTION)
 					.put(VisEntityPosition.Fields.title, this.renamedTitle)
 					.put(VisPositionOfTheRecruiterFields.oldTitle, this.title);
-			VisServicePosition.EditPosition.execute(renaming);
+			VisBusinessEditPosition.INSTANCE.execute(renaming);
 
 			CcpJsonRepresentation renamed = this.theOnlyActivePosition();
 			assertEquals(this.renamedTitle, renamed.getAsString(VisEntityPosition.Fields.title));
@@ -196,16 +195,16 @@ public class PositionsOfTheRecruiterActionsTest {
 			assertTrue("and leaves the old one", false == VisEntityPositionResumeSent.ENTITY.exists(oldPair));
 
 			// the old title is free again: a position with it, then the renaming back collides with it
-			VisServicePosition.CreatePosition.execute(this.input(DESCRIPTION));
+			VisBusinessCreatePosition.INSTANCE.execute(this.input(DESCRIPTION));
 			CcpJsonRepresentation backToATakenTitle = this.input(DESCRIPTION)
 					.put(VisPositionOfTheRecruiterFields.oldTitle, this.renamedTitle);
-			assertStatus(CcpProcessStatusDefault.CONFLICT, () -> VisServicePosition.EditPosition.execute(backToATakenTitle));
+			assertStatus(CcpProcessStatusDefault.CONFLICT, () -> VisBusinessEditPosition.INSTANCE.execute(backToATakenTitle));
 			assertEquals("nothing changed", 2, this.positionsOnThe("mainEntity").size());
 
 			CcpJsonRepresentation unknownOldTitle = this.input(DESCRIPTION)
 					.put(VisEntityPosition.Fields.title, "a title nobody has " + this.now)
 					.put(VisPositionOfTheRecruiterFields.oldTitle, "an unknown old title " + this.now);
-			assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisServicePosition.EditPosition.execute(unknownOldTitle));
+			assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisBusinessEditPosition.INSTANCE.execute(unknownOldTitle));
 		} finally {
 			VisEntityPositionResumeSent.ENTITY.delete(oldPair);
 			VisEntityPositionResumeSent.ENTITY.delete(newPair);
@@ -218,7 +217,7 @@ public class PositionsOfTheRecruiterActionsTest {
 	 */
 	@Test
 	public void aPositionWithCandidatesKeepsItsTitle() {
-		VisServicePosition.CreatePosition.execute(this.input(DESCRIPTION));
+		VisBusinessCreatePosition.INSTANCE.execute(this.input(DESCRIPTION));
 		CcpJsonRepresentation interest = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityPositionInterest.Fields.position, this.positionId(this.title))
 				.put(VisEntityPositionInterest.Fields.email, "candidate" + this.now + "@gmail.com")
@@ -229,9 +228,9 @@ public class PositionsOfTheRecruiterActionsTest {
 			CcpJsonRepresentation renaming = this.input(DESCRIPTION)
 					.put(VisEntityPosition.Fields.title, this.renamedTitle)
 					.put(VisPositionOfTheRecruiterFields.oldTitle, this.title);
-			assertStatus(VisProcessStatusSavePosition.positionWithCandidates, () -> VisServicePosition.EditPosition.execute(renaming));
+			assertStatus(VisProcessStatusSavePosition.positionWithCandidates, () -> VisBusinessEditPosition.INSTANCE.execute(renaming));
 			assertEquals("the title stays", this.title, this.theOnlyActivePosition().getAsString(VisEntityPosition.Fields.title));
-			VisServicePosition.EditPosition.execute(this.input(OTHER_DESCRIPTION));
+			VisBusinessEditPosition.INSTANCE.execute(this.input(OTHER_DESCRIPTION));
 			assertEquals("the other fields still change", OTHER_DESCRIPTION, this.theOnlyActivePosition().getAsString(VisEntityPosition.Fields.description));
 		} finally {
 			VisEntityPositionInterest.ENTITY.deleteAnyWhere(interest);
@@ -296,17 +295,17 @@ public class PositionsOfTheRecruiterActionsTest {
 
 	@Test
 	public void theUserCreatesEditsInactivatesReactivatesAndDeletesTheirPosition() {
-		VisServicePosition.CreatePosition.execute(this.input(DESCRIPTION));
+		VisBusinessCreatePosition.INSTANCE.execute(this.input(DESCRIPTION));
 		CcpJsonRepresentation created = this.theOnlyActivePosition();
 		assertEquals(this.title, created.getAsString(VisEntityPosition.Fields.title));
 		assertEquals("the default value", "daily", created.getAsString(VisEntityPosition.Fields.frequencyType));
 		assertEquals("the e-mail that receives the resumes", this.userEmail, created.getAsString(VisEntityPosition.Fields.resumesEmail));
-		assertStatus(CcpProcessStatusDefault.CONFLICT, () -> VisServicePosition.CreatePosition.execute(this.input(DESCRIPTION)));
+		assertStatus(CcpProcessStatusDefault.CONFLICT, () -> VisBusinessCreatePosition.INSTANCE.execute(this.input(DESCRIPTION)));
 
-		VisServicePosition.EditPosition.execute(this.input(OTHER_DESCRIPTION));
+		VisBusinessEditPosition.INSTANCE.execute(this.input(OTHER_DESCRIPTION));
 		assertEquals(OTHER_DESCRIPTION, this.theOnlyActivePosition().getAsString(VisEntityPosition.Fields.description));
 
-		CcpJsonRepresentation inactivated = VisServicePosition.InactivatePosition.execute(this.key());
+		CcpJsonRepresentation inactivated = VisBusinessInactivatePosition.INSTANCE.execute(this.key());
 		long now = System.currentTimeMillis();
 		assertTrue("the answer brings the new expiration", maxOf(inactivated) < now);
 		CcpJsonRepresentation expired = this.theOnlyActivePosition();
@@ -314,14 +313,14 @@ public class PositionsOfTheRecruiterActionsTest {
 		assertEquals("the edition was kept", OTHER_DESCRIPTION, expired.getAsString(VisEntityPosition.Fields.description));
 
 		String newMax = daysAhead(10);
-		VisServicePosition.ReactivatePosition.execute(this.key().put(VisBusinessReactivatePosition.Fields.max, newMax));
+		VisBusinessReactivatePosition.INSTANCE.execute(this.key().put(VisBusinessReactivatePosition.Fields.max, newMax));
 		assertEquals(Long.parseLong(newMax), maxOf(this.theOnlyActivePosition()));
 
-		VisServicePosition.DeletePosition.execute(this.key());
+		VisBusinessDeletePosition.INSTANCE.execute(this.key());
 		assertEquals("deleted: out of both tabs", 0, this.positionsOnThe("mainEntity").size());
 		assertEquals("in the twin groups", 1, this.positionsOnThe("twinEntity").size());
-		assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisServicePosition.EditPosition.execute(this.input(DESCRIPTION)));
-		assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisServicePosition.InactivatePosition.execute(this.key()));
+		assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisBusinessEditPosition.INSTANCE.execute(this.input(DESCRIPTION)));
+		assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisBusinessInactivatePosition.INSTANCE.execute(this.key()));
 	}
 
 	/**
@@ -330,19 +329,19 @@ public class PositionsOfTheRecruiterActionsTest {
 	 */
 	@Test
 	public void theUserRestoresADeletedPositionValidForOneWeek() {
-		VisServicePosition.CreatePosition.execute(this.input(DESCRIPTION));
-		VisServicePosition.InactivatePosition.execute(this.key());
-		assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisServicePosition.RestorePosition.execute(this.key()));
-		VisServicePosition.DeletePosition.execute(this.key());
+		VisBusinessCreatePosition.INSTANCE.execute(this.input(DESCRIPTION));
+		VisBusinessInactivatePosition.INSTANCE.execute(this.key());
+		assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisBusinessRestorePosition.INSTANCE.execute(this.key()));
+		VisBusinessDeletePosition.INSTANCE.execute(this.key());
 
-		CcpJsonRepresentation restored = VisServicePosition.RestorePosition.execute(this.key());
+		CcpJsonRepresentation restored = VisBusinessRestorePosition.INSTANCE.execute(this.key());
 		assertEquals("the same title", this.title, restored.getAsString(VisEntityPosition.Fields.title));
 		this.assertValidForOneWeekFromToday(restored);
 		CcpJsonRepresentation active = this.theOnlyActivePosition();
 		this.assertValidForOneWeekFromToday(active);
 		assertEquals("the fields were kept", DESCRIPTION, active.getAsString(VisEntityPosition.Fields.description));
 		assertEquals("out of the twin groups", 0, this.positionsOnThe("twinEntity").size());
-		assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisServicePosition.RestorePosition.execute(this.key()));
+		assertStatus(CcpProcessStatusDefault.NOT_FOUND, () -> VisBusinessRestorePosition.INSTANCE.execute(this.key()));
 	}
 
 	/**
@@ -352,8 +351,8 @@ public class PositionsOfTheRecruiterActionsTest {
 	 */
 	@Test
 	public void theRestorationOfATakenTitleGetsTheNextNumber() {
-		VisServicePosition.CreatePosition.execute(this.input(DESCRIPTION));
-		VisServicePosition.DeletePosition.execute(this.key());
+		VisBusinessCreatePosition.INSTANCE.execute(this.input(DESCRIPTION));
+		VisBusinessDeletePosition.INSTANCE.execute(this.key());
 		// the id of the index: the recruiter as stored, the SHA-1 of the e-mail
 		String recruiterHash = new CcpStringDecorator(this.userEmail).hash().asString(CcpHashAlgorithm.SHA1);
 		CcpJsonRepresentation storedKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityPosition.Fields.recruiter, recruiterHash).put(VisEntityPosition.Fields.title, this.title).put(VisEntityPosition.Fields.yearMonth, VisPositionOfTheRecruiter.getCurrentYearMonth());
@@ -362,7 +361,7 @@ public class PositionsOfTheRecruiterActionsTest {
 		CcpJsonRepresentation deleted = crud.getOneById("vis_inactive_position", id);
 		crud.save("vis_position", deleted.put(VisEntityPosition.Fields.description, OTHER_DESCRIPTION), id);
 
-		CcpJsonRepresentation restored = VisServicePosition.RestorePosition.execute(this.key());
+		CcpJsonRepresentation restored = VisBusinessRestorePosition.INSTANCE.execute(this.key());
 		assertEquals(this.title + " 2", restored.getAsString(VisEntityPosition.Fields.title));
 		this.assertValidForOneWeekFromToday(restored);
 		assertTrue("the deleted one left the twin", false == crud.exists("vis_inactive_position", id));
@@ -376,13 +375,13 @@ public class PositionsOfTheRecruiterActionsTest {
 	public void aNewPositionDoesNotStartInThePastAndTheReactivationDoesNotEndInThePast() {
 		CcpJsonRepresentation startedInThePast = this.input(DESCRIPTION).put(VisEntityPosition.Fields.expiration, range(daysAhead(-2), daysAhead(30)));
 		try {
-			VisServicePosition.CreatePosition.execute(startedInThePast);
+			VisBusinessCreatePosition.INSTANCE.execute(startedInThePast);
 			fail("a new position that started in the past was accepted");
 		} catch (CcpJsonValidationError expected) {
 		}
-		VisServicePosition.CreatePosition.execute(this.input(DESCRIPTION));
+		VisBusinessCreatePosition.INSTANCE.execute(this.input(DESCRIPTION));
 		try {
-			VisServicePosition.ReactivatePosition.execute(this.key().put(VisBusinessReactivatePosition.Fields.max, daysAhead(-2)));
+			VisBusinessReactivatePosition.INSTANCE.execute(this.key().put(VisBusinessReactivatePosition.Fields.max, daysAhead(-2)));
 			fail("a reactivation that ends in the past was accepted");
 		} catch (CcpJsonValidationError expected) {
 		}
@@ -402,17 +401,17 @@ public class PositionsOfTheRecruiterActionsTest {
 		JnEntityEmailSuppressed.ENTITY.save(suppression);
 		try {
 			CcpJsonRepresentation toTheSuppressed = this.input(DESCRIPTION).put(VisEntityPosition.Fields.resumesEmail, suppressedEmail);
-			assertStatus(VisProcessStatusSavePosition.suppressedEmail, () -> VisServicePosition.CreatePosition.execute(toTheSuppressed));
+			assertStatus(VisProcessStatusSavePosition.suppressedEmail, () -> VisBusinessCreatePosition.INSTANCE.execute(toTheSuppressed));
 			assertEquals("refused: not saved", 0, this.positionsOnThe("mainEntity").size());
 
 			CcpJsonRepresentation noResumes = this.input(DESCRIPTION)
 					.removeFields(VisEntityPosition.Fields.resumesEmail)
 					.put(VisEntityPosition.Fields.frequencyType, "none");
-			VisServicePosition.CreatePosition.execute(noResumes);
+			VisBusinessCreatePosition.INSTANCE.execute(noResumes);
 			assertEquals("none", this.theOnlyActivePosition().getAsString(VisEntityPosition.Fields.frequencyType));
 
-			assertStatus(VisProcessStatusSavePosition.suppressedEmail, () -> VisServicePosition.EditPosition.execute(toTheSuppressed));
-			VisServicePosition.EditPosition.execute(this.input(OTHER_DESCRIPTION));
+			assertStatus(VisProcessStatusSavePosition.suppressedEmail, () -> VisBusinessEditPosition.INSTANCE.execute(toTheSuppressed));
+			VisBusinessEditPosition.INSTANCE.execute(this.input(OTHER_DESCRIPTION));
 			assertEquals(this.userEmail, this.theOnlyActivePosition().getAsString(VisEntityPosition.Fields.resumesEmail));
 		} finally {
 			JnEntityEmailSuppressed.ENTITY.delete(suppression);
@@ -423,7 +422,7 @@ public class PositionsOfTheRecruiterActionsTest {
 	public void aPositionWithoutSalaryRangeIsRefusedBeforeTheQueue() {
 		CcpJsonRepresentation noSalary = this.input(DESCRIPTION).removeFields(VisEntityPosition.Fields.clt);
 		try {
-			VisServicePosition.CreatePosition.execute(noSalary);
+			VisBusinessCreatePosition.INSTANCE.execute(noSalary);
 			fail("a position with no salary range was accepted");
 		} catch (CcpJsonValidationError expected) {
 		}

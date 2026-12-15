@@ -45,7 +45,6 @@ import com.vis.entities.VisEntityViewedResume;
 import com.vis.entities.VisEntityVirtualResumeViewsCounter;
 import com.vis.json.transformers.VisResumeViewsCounterKeys;
 import com.vis.json.fields.validation.VisJsonCommonsFields;
-import com.vis.services.VisServiceResume;
 
 /**
  * Proves the views of the month of a resume (the screen "Quem me viu"): every save of {@code vis_viewed_resume} counts
@@ -548,7 +547,7 @@ public class ResumeViewersOfTheMonthTest {
 				.put(VisBusinessResumeViewersOfTheMonth.Fields.email, this.candidate)
 				.put(VisBusinessResumeViewersOfTheMonth.Fields.month, this.currentMonth);
 
-		CcpJsonRepresentation viewers = VisServiceResume.GetViewersOfTheMonth.execute(input);
+		CcpJsonRepresentation viewers = VisBusinessResumeViewersOfTheMonth.INSTANCE.execute(input);
 
 		assertEquals(1, viewers.getAsJsonList(VisBusinessResumeViewersOfTheMonth.ResponseFields.viewers).size());
 	}

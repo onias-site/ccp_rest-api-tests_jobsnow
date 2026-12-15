@@ -68,7 +68,7 @@ public enum LoginActions implements CcpBusiness {
 				loginAction.printAllStatus(jsonWithSubjectType);
 			}
 			JsServiceLogin service = JsServiceLogin.valueOf(this.name());
-			Map<String, Object> serviceResult = service.execute(json.content);
+			Map<String, Object> serviceResult = service.executeFromTheEndpoint(json.content);
 			CcpJsonRepresentation result = new CcpJsonRepresentation(serviceResult);
 			return result;
 		}catch (Exception e) {

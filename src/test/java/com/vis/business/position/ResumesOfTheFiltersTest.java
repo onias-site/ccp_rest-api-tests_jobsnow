@@ -49,8 +49,6 @@ import com.ccp.especifications.db.bulk.CcpBulkItem;
 import com.jn.db.bulk.JnExecuteBulkOperation;
 import com.jn.utils.JnDeleteKeysFromCache;
 import com.jn.utils.JnGroupers;
-import com.vis.services.VisServicePosition;
-import com.vis.services.VisServiceRecruiterResumes;
 
 /**
  * Proves the endpoint of the filters of the position form: the resumes of the area in the regions asked (every region
@@ -202,7 +200,7 @@ public class ResumesOfTheFiltersTest {
 				.put(VisBusinessResumesOfThePositionFilters.Fields.ids, ids)
 				.put(VisBusinessResumesOfThePositionFilters.Fields.email, recruiterEmail);
 		CcpJsonRepresentation parsed = new CcpJsonRepresentation(withTheRecruiter.asUgglyJson());
-		CcpJsonRepresentation response = VisServiceRecruiterResumes.GetResumesOfThePositionFilters.execute(parsed);
+		CcpJsonRepresentation response = VisBusinessResumesOfThePositionFilters.INSTANCE.execute(parsed);
 		return response;
 	}
 
@@ -257,7 +255,7 @@ public class ResumesOfTheFiltersTest {
 	private static CcpJsonRepresentation ask(CcpJsonRepresentation filters) {
 		// como numa requisição HTTP: os números chegam do texto JSON
 		CcpJsonRepresentation parsed = new CcpJsonRepresentation(filters.asUgglyJson());
-		CcpJsonRepresentation response = VisServicePosition.GetResumesOfTheFilters.execute(parsed);
+		CcpJsonRepresentation response = VisBusinessResumesOfTheFilters.INSTANCE.execute(parsed);
 		return response;
 	}
 

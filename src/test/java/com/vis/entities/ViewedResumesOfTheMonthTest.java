@@ -32,7 +32,6 @@ import com.jn.json.fields.validation.JnJsonCommonsFields;
 import com.jn.utils.JnGroupers;
 import com.vis.business.recruiter.resumes.VisBusinessViewedResumesOfTheMonth;
 import com.vis.business.recruiter.resumes.VisRecruiterResumesFields;
-import com.vis.services.VisServiceRecruiterResumes;
 
 /**
  * Proves the views of the month of a recruiter: every save of {@code vis_viewed_resume} keeps, in the group of the
@@ -405,7 +404,7 @@ public class ViewedResumesOfTheMonthTest {
 				.put(VisBusinessViewedResumesOfTheMonth.Fields.email, this.email)
 				.put(VisBusinessViewedResumesOfTheMonth.Fields.month, this.currentMonth);
 
-		CcpJsonRepresentation response = VisServiceRecruiterResumes.GetViewedResumesOfTheMonth.execute(input);
+		CcpJsonRepresentation response = VisBusinessViewedResumesOfTheMonth.INSTANCE.execute(input);
 
 		List<String> texts = response.getAsStringList(VisEntityViewedResumesOfTheMonth.Fields.viewedResume);
 		assertEquals(1, texts.size());

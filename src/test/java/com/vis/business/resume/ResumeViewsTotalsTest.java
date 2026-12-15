@@ -303,7 +303,7 @@ public class ResumeViewsTotalsTest {
 
 	private static CcpJsonRepresentation skillsDifference(String candidate, String key) {
 		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate).put(new CcpFieldName("key"), key);
-		return VisServiceResume.GetSkillsDifference.execute(session);
+		return VisBusinessCompareTheSkillsWithTheRankedResume.INSTANCE.execute(session);
 	}
 
 	@Test
@@ -479,13 +479,13 @@ public class ResumeViewsTotalsTest {
 	/** The two rankings, as a logged-in user reads them (the service receives the e-mail of the session). */
 	private static CcpJsonRepresentation rankings() {
 		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, "rankinguser@jobsnow.com");
-		return VisServiceResume.GetRankings.execute(session);
+		return VisBusinessResumeRankings.INSTANCE.execute(session);
 	}
 
 	/** The rankings as the logged-in candidate reads them, with their own place under "mine". */
 	private static CcpJsonRepresentation rankingsOf(String candidate) {
 		CcpJsonRepresentation session = CcpOtherConstants.EMPTY_JSON.put(VisEntityResume.Fields.email, candidate);
-		return VisServiceResume.GetRankings.execute(session);
+		return VisBusinessResumeRankings.INSTANCE.execute(session);
 	}
 
 	/** The place of the candidate in the ranking of views. */

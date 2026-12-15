@@ -19,14 +19,14 @@ public class CcpServiceTest {
 
 	@Test
 	public void executeTest() {
-		assertNotNull(CcpServiceTestStubService.INSTANCE.execute(new HashMap<>()));
+		assertNotNull(CcpServiceTestStubService.INSTANCE.executeFromTheEndpoint(new HashMap<>()));
 	}
 
 	// ── null-parameter tests (AOP) ────────────────────────────────────────────
 
 	@Test(expected = CcpNullParameterException.class)
 	public void executeNullParamTest() {
-		CcpServiceTestStubService.INSTANCE.execute((java.util.Map<String, Object>) null);
+		CcpServiceTestStubService.INSTANCE.executeFromTheEndpoint((java.util.Map<String, Object>) null);
 	}
 
 	// ── null-return tests (AOP) ───────────────────────────────────────────────

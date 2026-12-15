@@ -19,7 +19,6 @@ import com.ccp.implementations.json.gson.CcpGsonJsonHandler;
 import com.ccp.json.validations.global.engine.CcpJsonValidationError;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.vis.entities.VisEntityInstantMessageGroup;
-import com.vis.services.VisServicePosition;
 
 /**
  * 2026-11-23: the groups of the modal of the position form, read by id from the groups of each combination of the
@@ -43,7 +42,7 @@ public class InstantMessageGroupsOfThePositionTest {
 				.put(VisBusinessInstantMessageGroupsOfThePosition.Fields.resumeType, resumeType)
 				.put(VisBusinessInstantMessageGroupsOfThePosition.Fields.seniority, seniority)
 				.put(VisBusinessInstantMessageGroupsOfThePosition.Fields.ddd, ddd);
-		CcpJsonRepresentation response = VisServicePosition.GetInstantMessageGroups.execute(position);
+		CcpJsonRepresentation response = VisBusinessInstantMessageGroupsOfThePosition.INSTANCE.execute(position);
 		List<CcpJsonRepresentation> groups = response.getAsJsonList(VisBusinessInstantMessageGroupsOfThePosition.Fields.groups);
 		for (CcpJsonRepresentation group : groups) {
 			assertTrue("every group has its link", group.getAsString(VisEntityInstantMessageGroup.Fields.link).startsWith("https://t.me/"));
@@ -65,7 +64,7 @@ public class InstantMessageGroupsOfThePositionTest {
 				.put(VisBusinessInstantMessageGroupsOfThePosition.Fields.resumeType, 1)
 				.put(VisBusinessInstantMessageGroupsOfThePosition.Fields.seniority, List.of("pleno"));
 		try {
-			VisServicePosition.GetInstantMessageGroups.execute(noDdd);
+			VisBusinessInstantMessageGroupsOfThePosition.INSTANCE.execute(noDdd);
 			fail("a position with no ddd was accepted");
 		} catch (CcpJsonValidationError expected) {
 		}

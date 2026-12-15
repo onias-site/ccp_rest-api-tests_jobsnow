@@ -47,7 +47,7 @@ public class ServiceDefaultValuesTest {
 	public void anAbsentFieldGetsItsDefaultValueThroughTheRestPath() {
 		Map<String, Object> input = new HashMap<>();
 
-		Map<String, Object> output = EchoService.INSTANCE.execute(input);
+		Map<String, Object> output = EchoService.INSTANCE.executeFromTheEndpoint(input);
 
 		assertEquals("preenchido pelo valor padrao", output.get(RulesDefaultValueWithRequired.obrigatorioComValorPadrao.name()));
 		assertEquals("chave gerada", output.get(RulesDefaultValueWithRequired.chavePrimariaComValorPadrao.name()));
@@ -58,7 +58,7 @@ public class ServiceDefaultValuesTest {
 		Map<String, Object> input = new HashMap<>();
 		input.put(RulesDefaultValueWithRequired.obrigatorioComValorPadrao.name(), "sent by the caller");
 
-		Map<String, Object> output = EchoService.INSTANCE.execute(input);
+		Map<String, Object> output = EchoService.INSTANCE.executeFromTheEndpoint(input);
 
 		assertEquals("sent by the caller", output.get(RulesDefaultValueWithRequired.obrigatorioComValorPadrao.name()));
 	}

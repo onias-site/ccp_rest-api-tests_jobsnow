@@ -126,7 +126,7 @@ public class ViewedResumeEditAndMovesTest {
 		CcpJsonRepresentation request = this.request(linkedinHash)
 				.put(VisBusinessEditViewedResume.Fields.alias, alias)
 				.put(VisBusinessEditViewedResume.Fields.comment, comment);
-		VisServiceRecruiterResumes.EditViewedResume.execute(request.content);
+		VisBusinessEditViewedResume.INSTANCE.executeFromTheEndpoint(request.content);
 	}
 
 	private static String sha1(String text) {
@@ -201,7 +201,7 @@ public class ViewedResumeEditAndMovesTest {
 		this.edit(linkedinHash, "Apelido novo", "Comentário que fica salvo");
 
 		CcpJsonRepresentation request = this.request(linkedinHash).put(VisBusinessEditViewedResume.Fields.alias, "Outro apelido");
-		VisServiceRecruiterResumes.EditViewedResume.execute(request.content);
+		VisBusinessEditViewedResume.INSTANCE.executeFromTheEndpoint(request.content);
 
 		CcpJsonRepresentation edited = this.viewed().get(0);
 		assertEquals("Outro apelido", edited.getAsString(VisEntityViewedResume.Fields.alias));
@@ -226,7 +226,7 @@ public class ViewedResumeEditAndMovesTest {
 		String linkedinHash = onlyHash(this.viewed());
 		this.edit(linkedinHash, "Apelido antigo", "Comentário antes de negativar");
 
-		VisServiceRecruiterResumes.MarkViewedResumeAsUnwanted.execute(this.request(linkedinHash).content);
+		VisServiceRecruiterResumes.MarkViewedResumeAsUnwanted.executeFromTheEndpoint(this.request(linkedinHash).content);
 
 		assertTrue(this.twinEntity.exists(view));
 		assertFalse(VisEntityViewedResume.ENTITY.exists(view));
@@ -243,7 +243,7 @@ public class ViewedResumeEditAndMovesTest {
 		VisEntityViewedResume.ENTITY.delete(view);
 		String linkedinHash = onlyHash(this.unwanted());
 
-		VisServiceRecruiterResumes.MarkViewedResumeAsWanted.execute(this.request(linkedinHash).content);
+		VisServiceRecruiterResumes.MarkViewedResumeAsWanted.executeFromTheEndpoint(this.request(linkedinHash).content);
 
 		assertTrue(VisEntityViewedResume.ENTITY.exists(view));
 		assertFalse(this.twinEntity.exists(view));
@@ -257,7 +257,7 @@ public class ViewedResumeEditAndMovesTest {
 		VisEntityViewedResume.ENTITY.delete(view);
 		String linkedinHash = onlyHash(this.unwanted());
 
-		VisServiceRecruiterResumes.MarkViewedResumeAsUnwanted.execute(this.request(linkedinHash).content);
+		VisServiceRecruiterResumes.MarkViewedResumeAsUnwanted.executeFromTheEndpoint(this.request(linkedinHash).content);
 
 		assertTrue(this.twinEntity.exists(view));
 		assertFalse(VisEntityViewedResume.ENTITY.exists(view));
@@ -270,7 +270,7 @@ public class ViewedResumeEditAndMovesTest {
 		this.save(this.linkedin("candidato"), "Apelido antigo");
 		String unknownHash = sha1("https://www.linkedin.com/in/ninguem-" + this.now);
 		try {
-			VisServiceRecruiterResumes.MarkViewedResumeAsUnwanted.execute(this.request(unknownHash).content);
+			VisServiceRecruiterResumes.MarkViewedResumeAsUnwanted.executeFromTheEndpoint(this.request(unknownHash).content);
 			fail("no view of the month has this hash");
 		} catch (CcpErrorFlowDisturb expected) {
 			assertEquals(CcpProcessStatusDefault.NOT_FOUND, expected.status);

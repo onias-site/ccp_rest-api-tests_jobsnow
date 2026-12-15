@@ -30,7 +30,6 @@ import com.ccp.process.CcpProcessStatusDefault;
 import com.jn.entities.JnEntityGrouper;
 import com.vis.entities.VisEntityResume;
 import com.vis.entities.VisEntityViewedResume;
-import com.vis.services.VisServiceRecruiterResumes;
 
 /**
  * Proves the details of a viewed resume ({@code VisBusinessViewedResumeDetails}): from the LinkedIn of a view of the
@@ -204,7 +203,7 @@ public class ViewedResumeDetailsTest {
 		this.saveResume();
 		this.saveView();
 
-		CcpJsonRepresentation details = VisServiceRecruiterResumes.GetViewedResumeDetails.execute(this.input(this.currentMonth, this.linkedin));
+		CcpJsonRepresentation details = VisBusinessViewedResumeDetails.INSTANCE.execute(this.input(this.currentMonth, this.linkedin));
 
 		assertEquals(1, details.getAsJsonList(VisRecruiterResumesFields.resumes).size());
 	}
