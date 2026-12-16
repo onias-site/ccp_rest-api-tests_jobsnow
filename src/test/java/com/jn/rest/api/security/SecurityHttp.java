@@ -138,6 +138,7 @@ final class SecurityHttp {
 
 	/** Whether the status refuses the request for lack of a valid session: 401, or 422 when the header is missing. */
 	static boolean refusedForTheSession(int status) {
-		return status == 401 || status == 422;
+		// since 2026-12-16 a request without a session, or with a malformed token, is 401 too, no longer 422
+		return status == 401;
 	}
 }

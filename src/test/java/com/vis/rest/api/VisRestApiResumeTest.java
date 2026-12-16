@@ -178,8 +178,9 @@ public class VisRestApiResumeTest extends VisRestApiTestTemplate {
 
 		HttpResponse<String> response = this.sendWithNoSession(Fields.GET, path);
 
-		this.assertStatus(422, response);
-		assertTrue(response.body(), response.body().contains("JsBusinessValidateLogin"));
+		// 401 since 2026-12-16: a request without a session is unauthorized, no longer an invalid input (422)
+		this.assertStatus(401, response);
+		assertTrue(response.body(), response.body().contains("missingSessionToken"));
 	}
 
 	@Test

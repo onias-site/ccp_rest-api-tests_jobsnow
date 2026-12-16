@@ -248,8 +248,8 @@ public class GrouperEndpointTest {
 	public void aGroupWithNoSessionIsStoppedByTheSessionValidation() throws Exception {
 		HttpResponse<String> response = this.get(this.testVariables.VALID_EMAIL, "", this.parentId, "");
 
-		assertEquals(response.body(), 422, response.statusCode());
-		assertTrue(response.body(), response.body().contains("JsBusinessValidateLogin"));
+		assertEquals(response.body(), 401, response.statusCode());
+		assertTrue(response.body(), response.body().contains("missingSessionToken"));
 	}
 
 	@Test

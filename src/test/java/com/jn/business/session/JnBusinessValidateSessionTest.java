@@ -18,11 +18,10 @@ import com.ccp.implementations.db.utils.elasticsearch.CcpElasticSearchDbRequest;
 import com.ccp.implementations.http.apache.mime.CcpApacheMimeHttp;
 import com.ccp.implementations.json.gson.CcpGsonJsonHandler;
 import com.ccp.implementations.password.mindrot.CcpMindrotPasswordHandler;
-import com.ccp.json.validations.global.engine.CcpJsonValidationError;
+import com.ccp.flow.CcpErrorFlowDisturb;
 import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.jn.json.fields.validation.JnJsonCommonsFields;
-import com.js.business.login.JsBusinessValidateLogin;
 
 /**
  * The session is validated by the business that js seeds in {@code jn_session_validator}, run by its class name: a
@@ -56,12 +55,12 @@ public class JnBusinessValidateSessionTest {
 	@Test
 	public void theSeededValidatorRefusesARequestWithoutSessionToken() {
 		CcpJsonRepresentation request = CcpOtherConstants.EMPTY_JSON.put(JnJsonCommonsFields.email, "nosession@teste.com");
+		// since 2026-12-16 the validator itself refuses it with 401 (missingSessionToken), no longer the validation of the input
 		try {
 			JnBusinessValidateSession.INSTANCE.execute(request);
 			fail("a request without session token was accepted");
-		} catch (CcpJsonValidationError e) {
-			String featureName = e.json.getAsString(JsonFieldNames.featureName);
-			assertEquals(JsBusinessValidateLogin.class.getName(), featureName);
+		} catch (CcpErrorFlowDisturb e) {
+			assertEquals(401, e.status.asNumber());
 		}
 	}
 

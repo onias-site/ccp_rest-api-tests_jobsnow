@@ -34,8 +34,9 @@ public class VisSessionFilterPathsTest {
 	public void aPositionWithNoSessionIsStoppedByTheSessionValidation() throws Exception {
 		HttpResponse<String> response = this.post("onias@jobsnow.com", "");
 
-		assertEquals(422, response.statusCode());
-		assertTrue(response.body(), response.body().contains("JsBusinessValidateLogin"));
+		// 401 since 2026-12-16: a request without a session is unauthorized, no longer an invalid input (422)
+		assertEquals(401, response.statusCode());
+		assertTrue(response.body(), response.body().contains("missingSessionToken"));
 	}
 
 	@Test

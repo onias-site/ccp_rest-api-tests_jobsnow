@@ -277,7 +277,7 @@ public class VisRestApiRecruiterResumesTest extends VisRestApiTestTemplate {
 
 		HttpResponse<String> response = this.sendWithNoSession(Fields.GET, path);
 
-		this.assertStatus(422, response);
-		assertTrue(response.body(), response.body().contains("JsBusinessValidateLogin"));
+		this.assertStatus(401, response);
+		assertTrue(response.body(), response.body().contains("missingSessionToken"));
 	}
 }
