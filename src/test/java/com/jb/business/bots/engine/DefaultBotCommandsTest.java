@@ -146,7 +146,7 @@ public class DefaultBotCommandsTest {
 		// the configured commands come in the alphabetical order of their canonical names (since 2026-10-15 they are found
 		// by botName, seeded by jb, vis and js), then the default ones
 		assertEquals("/permitirComandoAoUsuario, /responderFaleConosco, /alterarHierarquiaDeHabilidades, /excluirRh, /ajustarHierarquiaDeHabilidades, /listarFaleConoscoIgnorados, /listarUsuariosIgnorados, /ticketsPendentes, "
-				+ "/avaliarSugestaoDeHabilidade, /salvarVaga, /salvarRh, /salvarHabilidade, /solucionarTicketsDeTokenDeLogin, /resolverStackTrace, /verificarDenunciaDeVagaFalsa, /verificarEnderecoDoLinkedin, /idDoChat, /mostrarTodosOsComandos, /explicarEsteBot, /definirIdioma", answer);
+				+ "/avaliarSugestaoDeHabilidade, /salvarVaga, /salvarVagaJr, /salvarRh, /salvarHabilidade, /solucionarTicketsDeTokenDeLogin, /resolverStackTrace, /verificarDenunciaDeVagaFalsa, /verificarEnderecoDoLinkedin, /idDoChat, /mostrarTodosOsComandos, /explicarEsteBot, /definirIdioma", answer);
 	}
 
 	/** The name in Portuguese runs the command, and the canonical one keeps working. */
@@ -170,7 +170,7 @@ public class DefaultBotCommandsTest {
 
 		String commandsInEnglish = this.answerTo("/showAllCommands");
 		assertEquals("/allowCommandToUser, /answerContactUs, /changeSkillHierarchy, /deleteRecruiter, /fixSkillHierarchy, /ignoredContactUs, /ignoredUsers, /pendingTickets, "
-				+ "/reviewSkillSuggestion, /saveJobPosting, /saveRecruiter, /saveSkill, /solveLoginTokenTicket, /solveStackTrace, /verifyFakeJobPostingReport, /verifyLinkedinAddress, /chatId, /showAllCommands, /explainThisBot, /setLanguage", commandsInEnglish);
+				+ "/reviewSkillSuggestion, /saveJobPosting, /saveJuniorJobPosting, /saveRecruiter, /saveSkill, /solveLoginTokenTicket, /solveStackTrace, /verifyFakeJobPostingReport, /verifyLinkedinAddress, /chatId, /showAllCommands, /explainThisBot, /setLanguage", commandsInEnglish);
 		assertTrue(this.answerTo("/explainThisBot").startsWith("Bot of administrative routines"));
 
 		assertEquals("Idioma definido: português.", this.answerTo("/setLanguage Portugues"));

@@ -99,7 +99,7 @@ public class JbBusinessReceiveBotUpdateTest {
 	 * asynchronous entity whose save runs a search of resumes, which must go to the queue of the entity instead of running
 	 * in the thread of the command.
 	 */
-	private static final List<String> COMMANDS_WITH_THE_PUB_SUB_SENDER = Arrays.asList("saveJobPosting");
+	private static final List<String> COMMANDS_WITH_THE_PUB_SUB_SENDER = Arrays.asList("saveJobPosting", "saveJuniorJobPosting");
 
 	/** The threads of the consumer of each command, by bot. */
 	private static final CcpJsonRepresentation THREADS_OF_THE_COMMANDS = CcpOtherConstants.EMPTY_JSON

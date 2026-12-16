@@ -22,6 +22,7 @@ public class VisCommandNamesInPortugueseTest {
 		expected.put(VisCommandNamesInPortuguese.verifyFakeJobPostingReport, "verificarDenunciaDeVagaFalsa");
 		expected.put(VisCommandNamesInPortuguese.saveRecruiter, "salvarRh");
 		expected.put(VisCommandNamesInPortuguese.saveJobPosting, "salvarVaga");
+		expected.put(VisCommandNamesInPortuguese.saveJuniorJobPosting, "salvarVagaJr");
 		expected.put(VisCommandNamesInPortuguese.deleteRecruiter, "excluirRh");
 		expected.put(VisCommandNamesInPortuguese.receiveMessages, "receberVagasAderentesAoMeuPerfil");
 		expected.put(VisCommandNamesInPortuguese.saveSkill, "salvarHabilidade");

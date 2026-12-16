@@ -362,6 +362,69 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertTrue("the two job postings of the test are counted", jobPostings >= 2);
 	}
 
+	/** Since 2026-12-16 the job posting of /salvarVaga is saved for pleno, senior and especialista. */
+	@Test
+	public void saveJobPostingSavesForMidLevelSeniorAndSpecialist() {
+		this.operatorTypes("/salvarVaga");
+		String text = this.textWithSkills();
+		this.operatorTypes(text);
+		this.savedJobPostings.add(this.keyOf(text));
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(text));
+		assertEquals(List.of("pleno", "senior", "especialista"), saved.getAsStringList(VisEntityJobPosting.Fields.seniority));
+		assertEquals("bot", saved.getAsString(VisEntityJobPosting.Fields.source));
+	}
+
+	/**
+	 * /salvarVagaJr (since 2026-12-16) is the loop of /salvarVaga whose job postings are saved for estag and junior, until
+	 * /sair, which tells the same totals.
+	 */
+	@Test
+	public void saveJuniorJobPostingSavesForInternshipAndJuniorUntilTheOperatorExits() {
+		String question = this.operatorTypes("/salvarVagaJr");
+		assertTrue(question, question.startsWith("Digite o texto da vaga, de 100 a 3400 caracteres"));
+		String firstText = this.textWithSkills();
+		String firstReply = this.operatorTypes(firstText);
+		this.savedJobPostings.add(this.keyOf(firstText));
+		assertTrue(firstReply, firstReply.endsWith("Envie a próxima vaga ou digite /sair para encerrar."));
+		CcpJsonRepresentation firstSaved = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(firstText));
+		assertEquals(List.of("estag", "junior"), firstSaved.getAsStringList(VisEntityJobPosting.Fields.seniority));
+		assertEquals("bot", firstSaved.getAsString(VisEntityJobPosting.Fields.source));
+
+		String secondText = this.textWithOtherSkills();
+		this.operatorTypes(secondText);
+		this.savedJobPostings.add(this.keyOf(secondText));
+		CcpJsonRepresentation secondSaved = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(secondText));
+		assertEquals(List.of("estag", "junior"), secondSaved.getAsStringList(VisEntityJobPosting.Fields.seniority));
+
+		String exitReply = this.operatorTypes("/sair");
+		assertFalse("/sair ends the loop", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
+		assertTrue(exitReply, exitReply.contains("Totais agora: "));
+	}
+
+	/**
+	 * The e-mail of an active recruiter typed in /salvarVagaJr goes to the copy of the confirmation of /salvarRh of
+	 * /salvarVagaJr, whose end leads back to the step of the text of /salvarVagaJr: the next job posting is junior.
+	 */
+	@Test
+	public void theEmailOfAnActiveRecruiterInSaveJuniorJobPostingGoesBackToTheJuniorJobPostings() {
+		String recruiterEmail = "ativo.rh.jr." + this.run + "@empresateste.com.br";
+		this.recruiterEmails.add(recruiterEmail);
+		CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
+		CcpJsonRepresentation loginRecruiter = recruiterKey.put(VisEntityRecruiter.Fields.source, VisEntityRecruiter.Sources.login.name());
+		VisEntityRecruiter.ENTITY.save(com.vis.business.recruiter.VisBusinessPrepareRecruiter.INSTANCE.execute(loginRecruiter));
+		this.operatorTypes("/salvarVagaJr");
+		String question = this.operatorTypes(recruiterEmail);
+		assertTrue(question, question.startsWith("O e-mail " + recruiterEmail + " é de um recrutador ativo."));
+		String reply = this.operatorTypes("Não");
+		assertTrue(reply, reply.endsWith(NEXT_JOB_POSTING));
+		assertTrue(VisEntityRecruiter.ENTITY.exists(recruiterKey));
+		String text = this.textWithSkills();
+		this.operatorTypes(text);
+		this.savedJobPostings.add(this.keyOf(text));
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(text));
+		assertEquals(List.of("estag", "junior"), saved.getAsStringList(VisEntityJobPosting.Fields.seniority));
+	}
+
 	/**
 	 * The total of the job postings in jn_grouper (since 2026-12-15, @CcpEntityGrouperChildTotal) follows the saves and the
 	 * deletes: a saving that inserts adds 1, the same text saved again changes nothing, the delete takes 1 out.
@@ -1054,15 +1117,13 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertEquals(1, pieces.size());
 		String message = pieces.get(0);
 		System.out.println("MESSAGE WITH RESUMES:\n" + message);
-		// since 2026-11-27 the paragraph to the candidates is the header and the request to forward is the footer
-		assertTrue(message, message.startsWith("<b>É cansativo buscar vagas pro teu perfil neste grupo? <a href=\"https://t.me/onias_site_user_prd_bot\">Fale comigo</a>. "
-				+ "Gratuitamente enviamos seu currículo todos os dias a 2 mil emails de rh. Acompanhe as vagas condizentes com as palavras do teu currículo <a href=\"https://onias.site/meus-dados/vagas?tab=posts\">aqui</a></b>"));
-		assertTrue(message, message.contains(">aqui</a></b>\nVaga &lt;Java&gt; &amp; Spring "));
+		// since 2026-12-16 the links of the other groups are the header and the paragraph to the candidates is the footer
+		assertTrue(message, message.startsWith("Outras vagas\nJr, trainee e estágio: https://t.me/+s9crhLq_tLdhZmU5\nTodas as áreas: https://t.me/+fHU2a0vppVFlZTVh\nTecnologia: https://t.me/joinchat/q_PRgF_18n00NjEx\n\nVaga &lt;Java&gt; &amp; Spring "));
 		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.\n"
 				+ "Esta vaga por exemplo encontrou 12 currículos (média CLT R$ 9.500,00, média PJ não informada, média de experiência 4,5 anos) "
 				+ "<a href=\"https://onias.site/curriculos/buscar?filtro=abc&email=" + SHARING_EMAIL + "\">Ver quais são estes currículos</a></b>\n\n"));
-		// the footer since 2026-12-16: the links of the other groups instead of the request to forward the job posting
-		assertTrue(message, message.endsWith("\n\nOutras vagas\nJr, trainee e estágio: https://t.me/+s9crhLq_tLdhZmU5\nTodas as áreas: https://t.me/+fHU2a0vppVFlZTVh\nTecnologia: https://t.me/joinchat/q_PRgF_18n00NjEx"));
+		assertTrue(message, message.endsWith("currículos</a></b>\n\n<b>É cansativo buscar vagas pro teu perfil neste grupo? <a href=\"https://t.me/onias_site_user_prd_bot\">Fale comigo</a>. "
+				+ "Gratuitamente enviamos seu currículo todos os dias a 2 mil emails de rh. Acompanhe as vagas condizentes com as palavras do teu currículo <a href=\"https://onias.site/meus-dados/vagas?tab=posts\">aqui</a></b>"));
 	}
 
 	/** A job posting with no resume (no link) gets the paragraph to the recruiters without the example. */
@@ -1072,7 +1133,7 @@ public class SaveJobPostingThroughSupportBotTest {
 				.put(VisEntityJobPosting.Fields.description, "y".repeat(120))
 				.put(VisEntityJobPosting.Fields.resumesCount, 0);
 		String message = this.piecesOf(jobPosting).get(0);
-		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.</b>\n\nOutras vagas\n"));
+		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.</b>\n\n<b>É cansativo buscar vagas"));
 		assertFalse(message, message.contains("Esta vaga por exemplo"));
 	}
 
@@ -1097,8 +1158,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		}
 		String lastPiece = pieces.get(pieces.size() - 1);
 		assertTrue(lastPiece, lastPiece.startsWith("<b>Recrutador, cadastre vagas"));
-		assertTrue(lastPiece, lastPiece.endsWith("Tecnologia: https://t.me/joinchat/q_PRgF_18n00NjEx"));
-		assertTrue(pieces.get(0), pieces.get(0).startsWith("<b>É cansativo buscar vagas pro teu perfil"));
+		assertTrue(lastPiece, lastPiece.endsWith(">aqui</a></b>"));
+		assertTrue(pieces.get(0), pieces.get(0).startsWith("Outras vagas\nJr, trainee e estágio: "));
 		String textPieces = String.join(" ", pieces.subList(0, pieces.size() - 1));
 		String expected = description.replace("&", "&amp;").replaceAll("\\s+", " ");
 		assertTrue("the text is kept whole", textPieces.replaceAll("\\s+", " ").contains(expected));
@@ -1130,7 +1191,7 @@ public class SaveJobPostingThroughSupportBotTest {
 				continue;
 			}
 			assertEquals("user", message.getAsString(JnJsonInstantMessengerFields.botName));
-			assertTrue(messageText, messageText.startsWith("<b>É cansativo buscar vagas pro teu perfil"));
+			assertTrue(messageText, messageText.startsWith("Outras vagas\n"));
 			boolean firstTime = chatsOfThisJobPosting.add(message.getAsLongNumber(JnJsonInstantMessengerFields.chatId));
 			assertTrue("a group got the job posting twice", firstTime);
 		}
