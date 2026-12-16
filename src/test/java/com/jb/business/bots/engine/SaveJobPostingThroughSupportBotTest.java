@@ -58,6 +58,10 @@ import com.jn.entities.JnEntityBotCommandStepEndMessage;
 import com.jn.json.fields.validation.JnJsonCommonsFields;
 import com.jn.json.fields.validation.JnJsonInstantMessengerFields;
 import com.jn.entities.JnEntityGrouper;
+import com.jn.entities.JnEntityVirtualRecordsTotal;
+import com.ccp.json.validations.global.engine.CcpJsonValidationError;
+import com.vis.business.job.posting.VisBusinessSaveTheJobPostingThroughTheApi;
+import com.vis.business.job.posting.VisJobPostingLocks;
 import com.jn.utils.JnGroupers;
 import com.ccp.especifications.db.utils.entity.decorators.enums.CcpEntityExpurgableOptions;
 import com.vis.business.job.posting.VisBusinessFindTheMostCoveredSkills;
@@ -339,8 +343,105 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertEquals(firstReply, secondReply);
 		assertTrue("the second text was saved too", VisEntityJobPosting.ENTITY.exists(this.keyOf(secondText)));
 
-		this.operatorTypes("/sair");
+		// since 2026-12-15 /sair also tells the totals of the job postings and of the recipients of their e-mails, read from
+		// their groups of totals in jn_grouper
+		String exitReply = this.operatorTypes("/sair");
 		assertFalse("/sair ends the loop", JbEntityBotCommandStepSession.ENTITY.exists(this.sessionKey()));
+		long jobPostings = JnEntityVirtualRecordsTotal.getTotal(false, "vis_job_posting");
+		long emailRecipients = JnEntityVirtualRecordsTotal.getTotal(false, "vis_job_posting_email_recipient");
+		String totals = "Totais agora: " + jobPostings + " vaga(s) em vis_job_posting e " + emailRecipients + " destinatário(s) de e-mail em vis_job_posting_email_recipient.";
+		assertTrue(exitReply, exitReply.endsWith("\n\n" + totals));
+		assertTrue("the two job postings of the test are counted", jobPostings >= 2);
+	}
+
+	/**
+	 * The total of the job postings in jn_grouper (since 2026-12-15, @CcpEntityGrouperChildTotal) follows the saves and the
+	 * deletes: a saving that inserts adds 1, the same text saved again changes nothing, the delete takes 1 out.
+	 */
+	@Test
+	public void theTotalOfTheJobPostingsFollowsTheSavesAndTheDeletes() {
+		long before = JnEntityVirtualRecordsTotal.getTotal(false, "vis_job_posting");
+		String text = this.textWithSkills();
+		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityJobPosting.Fields.description, text)
+				.put(VisEntityJobPosting.Fields.timestamp, System.currentTimeMillis());
+		CcpJsonRepresentation withTheId = VisEntityJobPosting.ENTITY.getJsonWithHandledPrimaryKey(jobPosting);
+		VisEntityJobPosting.ENTITY.save(withTheId);
+		this.savedJobPostings.add(this.keyOf(text));
+		assertEquals("the insertion adds 1", before + 1, JnEntityVirtualRecordsTotal.getTotal(false, "vis_job_posting"));
+
+		VisEntityJobPosting.ENTITY.save(withTheId);
+		assertEquals("the same text saved again changes nothing", before + 1, JnEntityVirtualRecordsTotal.getTotal(false, "vis_job_posting"));
+
+		VisEntityJobPosting.ENTITY.delete(this.keyOf(text));
+		assertEquals("the delete takes 1 out", before, JnEntityVirtualRecordsTotal.getTotal(false, "vis_job_posting"));
+	}
+
+	/**
+	 * The engine of /salvarVaga as an endpoint with session (since 2026-12-15): the text is saved with the seniorities given
+	 * and the SHA-1 of the e-mail of the session; without seniorities the record has none (it is for every seniority).
+	 */
+	@Test
+	public void theEndpointSavesTheJobPostingWithItsSeniorities() {
+		String poster = "endpoint" + this.run + "@teste.com";
+		String text = this.textWithSkills();
+		CcpJsonRepresentation json = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.email, poster)
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.description, "  " + text + "  ")
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.seniority, List.of("estag", "junior"));
+		CcpJsonRepresentation answer = VisBusinessSaveTheJobPostingThroughTheApi.INSTANCE.execute(json);
+		this.savedJobPostings.add(this.keyOf(text));
+		assertEquals(this.keyOf(text), answer);
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(text));
+		assertEquals(List.of("estag", "junior"), saved.getAsStringList(VisEntityJobPosting.Fields.seniority));
+		assertEquals(VisJobPostingLocks.hashOf(poster), saved.getAsString(VisEntityJobPosting.Fields.posterEmail));
+
+		String otherText = this.textWithOtherSkills();
+		CcpJsonRepresentation forEverySeniority = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.email, poster)
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.description, otherText);
+		VisBusinessSaveTheJobPostingThroughTheApi.INSTANCE.execute(forEverySeniority);
+		this.savedJobPostings.add(this.keyOf(otherText));
+		CcpJsonRepresentation savedForEverySeniority = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(otherText));
+		assertFalse("no seniority: the job posting is for every one", savedForEverySeniority.containsAllFields(VisEntityJobPosting.Fields.seniority));
+	}
+
+	/**
+	 * The endpoint refuses, as the bot, a text of another size (400) and a text without contact (422), and refuses a
+	 * seniority that does not exist; nothing is saved.
+	 */
+	@Test
+	public void theEndpointRefusesATextOfAnotherSizeOrWithoutContact() {
+		String poster = "endpoint" + this.run + "@teste.com";
+		String shortText = "Vaga Java " + this.run + " WhatsApp (11) 98765-4321.";
+		assertEquals(400, this.statusOfTheEndpoint(poster, shortText));
+		String withoutContact = this.textWithSkills().replace(" WhatsApp (11) 98765-4321.", " Interessados, comentem aqui no post.");
+		assertEquals(422, this.statusOfTheEndpoint(poster, withoutContact));
+		this.savedJobPostings.add(this.keyOf(withoutContact));
+		assertFalse(VisEntityJobPosting.ENTITY.exists(this.keyOf(withoutContact)));
+		CcpJsonRepresentation invalidSeniority = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.email, poster)
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.description, this.textWithSkills())
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.seniority, List.of("trainee"));
+		try {
+			VisBusinessSaveTheJobPostingThroughTheApi.INSTANCE.execute(invalidSeniority);
+			fail("a seniority that does not exist was accepted");
+		} catch (CcpJsonValidationError expected) {
+		}
+		assertFalse(VisEntityJobPosting.ENTITY.exists(this.keyOf(this.textWithSkills())));
+	}
+
+	private int statusOfTheEndpoint(String poster, String text) {
+		CcpJsonRepresentation json = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.email, poster)
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.description, text);
+		try {
+			VisBusinessSaveTheJobPostingThroughTheApi.INSTANCE.execute(json);
+		} catch (CcpErrorFlowDisturb e) {
+			return e.status.asNumber();
+		}
+		fail("no status");
+		return 0;
 	}
 
 	/**
@@ -680,31 +781,43 @@ public class SaveJobPostingThroughSupportBotTest {
 	}
 
 	/**
-	 * A second job posting whose resumes have the same filters as an earlier one is refused (since 2026-11-27): its text
-	 * does not become a new record of vis_resume_filter_description, the save there only updates it.
+	 * A second job posting whose resumes have the same filters (the same skills and the same contact) as an earlier one is
+	 * the same job posting sent again, usually with more text (since 2026-12-15; refused from 2026-11-27 until then): the
+	 * second one is saved, the earlier one is deleted (and leaves the total), and the link shows the new text.
 	 */
 	@Test
-	public void aJobPostingWhoseFiltersAlreadyHaveATextIsNotSaved() {
+	public void aJobPostingWhoseFiltersAlreadyHaveATextReplacesTheEarlierOne() {
 		String firstText = this.textWithSkills();
 		this.operatorTypes("/salvarVaga");
 		this.operatorTypes(firstText);
 		this.savedJobPostings.add(this.keyOf(firstText));
 		assertTrue(VisEntityJobPosting.ENTITY.exists(this.keyOf(firstText)));
+		long totalWithTheFirst = JnEntityVirtualRecordsTotal.getTotal(false, "vis_job_posting");
 
-		String secondText = "Outra " + firstText;
+		String secondText = firstText + " Mais detalhes: contratação CLT, vale-refeição e plano de saúde.";
 		this.operatorTypes(secondText);
 		this.savedJobPostings.add(this.keyOf(secondText));
-		assertFalse("the same filters, the second job posting is refused", VisEntityJobPosting.ENTITY.exists(this.keyOf(secondText)));
+		assertTrue("the same filters, the second job posting is saved", VisEntityJobPosting.ENTITY.exists(this.keyOf(secondText)));
+		assertFalse("the earlier job posting is replaced", VisEntityJobPosting.ENTITY.exists(this.keyOf(firstText)));
+		assertEquals("one job posting replaces the other", totalWithTheFirst, JnEntityVirtualRecordsTotal.getTotal(false, "vis_job_posting"));
 
-		// the link of the first job posting goes on showing its own text, not the one of the refused job posting
-		CcpJsonRepresentation first = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(firstText));
-		String link = first.getAsString(VisEntityJobPosting.Fields.linkToShowResumes);
+		// the link of the job posting shows the new text
+		CcpJsonRepresentation second = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(secondText));
+		String link = second.getAsString(VisEntityJobPosting.Fields.linkToShowResumes);
 		String filterId = link.substring(link.indexOf("filtro=") + "filtro=".length(), link.indexOf("&email="));
 		CcpJsonRepresentation descriptionKey = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityResumeFilterDescription.Fields.filterId, filterId)
 				.put(VisEntityResumeFilterDescription.Fields.email, SHARING_EMAIL);
 		CcpJsonRepresentation description = VisEntityResumeFilterDescription.ENTITY.getOneById(descriptionKey);
-		assertEquals(firstText, description.getAsString(VisEntityResumeFilterDescription.Fields.description));
+		assertEquals(secondText, description.getAsString(VisEntityResumeFilterDescription.Fields.description));
+
+		// the same text sent once more has nothing to update: it is refused and the job posting stays as it is
+		CcpJsonRepresentation beforeTheRepetition = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(secondText));
+		this.operatorTypes(secondText);
+		CcpJsonRepresentation afterTheRepetition = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(secondText));
+		assertEquals("not saved again", beforeTheRepetition.getAsString(VisEntityJobPosting.Fields.timestamp), afterTheRepetition.getAsString(VisEntityJobPosting.Fields.timestamp));
+		assertTrue(VisEntityJobPosting.ENTITY.exists(this.keyOf(secondText)));
+		assertEquals(totalWithTheFirst, JnEntityVirtualRecordsTotal.getTotal(false, "vis_job_posting"));
 	}
 
 	/**

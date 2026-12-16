@@ -43,6 +43,9 @@
 			},
 			"posterEmail": {
 				"type": "keyword"
+			},
+			"seniority": {
+				"type": "keyword"
 			}
 		}
 	}

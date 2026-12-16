@@ -32,6 +32,7 @@ import com.ccp.local.testings.implementations.CcpLocalInstances;
 import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
 import com.jn.entities.JnEntityDisposableRecord;
 import com.jn.entities.JnEntityVirtualDisposableRecordToPurge;
+import com.jn.entities.JnEntityVirtualRecordsTotal;
 import com.jn.json.fields.validation.JnJsonCommonsFields;
 import com.jn.utils.JnGroupers;
 import com.vis.business.scheduled.VisBusinessDailyScheduledProcess;
@@ -235,6 +236,36 @@ public class DailyDatabaseMaintenanceTest {
 		assertFalse(documentExists(JnEntityTestPurgedEverySecond.ENTITY, id));
 		assertFalse(copyExists(JnEntityTestPurgedEverySecond.ENTITY, this.key));
 		assertTrue(groupOf(JnEntityTestPurgedEverySecond.ENTITY, this.key).isEmpty());
+	}
+
+	/**
+	 * The purge deletes by a query, outside the decorators: since 2026-12-15 it takes what it purged out of the total of the
+	 * entity in jn_grouper (@CcpEntityGrouperChildTotal), and gives no total to an entity that is not counted.
+	 */
+	@Test
+	public void thePurgeTakesThePurgedDocumentsOutOfTheTotalOfTheEntity() {
+		String entityName = JnEntityTestPurgedEverySecond.ENTITY.getEntityMetaData().entityName;
+		long leftover = JnEntityVirtualRecordsTotal.getTotal(false, entityName);
+		JnEntityVirtualRecordsTotal.addToTheTotal(false, entityName, -leftover);
+		CcpJsonRepresentation record = this.record();
+		waitForTheStartOfASecond();
+		JnEntityTestPurgedEverySecond.ENTITY.save(record);
+		waitForTheTurnOfTheSecond();
+		purge();
+		assertEquals("an entity not counted gets no total", 0L, JnEntityVirtualRecordsTotal.getTotal(false, entityName));
+
+		long counted = 1000L;
+		JnEntityVirtualRecordsTotal.addToTheTotal(false, entityName, counted);
+		CcpJsonRepresentation another = this.record().put(JnEntityTestPurgedDisposable.Fields.key, "outra" + this.key);
+		waitForTheStartOfASecond();
+		JnEntityTestPurgedEverySecond.ENTITY.save(another);
+		waitForTheTurnOfTheSecond();
+		CcpJsonRepresentation counters = purge();
+		long purgedDocuments = counters.getAsLongNumber(JnBusinessPurgeExpiredDisposableRecords.Fields.purgedDocuments);
+		long total = JnEntityVirtualRecordsTotal.getTotal(false, entityName);
+		JnEntityVirtualRecordsTotal.addToTheTotal(false, entityName, -total);
+		assertTrue("the purged document left the total: " + total, total < counted);
+		assertTrue("only purged documents left the total: " + total, total >= counted - purgedDocuments);
 	}
 
 	@Test

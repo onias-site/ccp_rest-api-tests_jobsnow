@@ -26,7 +26,7 @@ import com.vis.entities.VisEntityResume;
 public class VisRestApiResumeTest extends VisRestApiTestTemplate {
 
 	enum JsonFieldNames implements CcpJsonFieldName {
-		vis_resume, vis_inactive_resume, month
+		vis_resume, vis_inactive_resume, month, description, postId
 	}
 
 	private static final String LANGUAGE = "/language/portuguese";
@@ -70,6 +70,28 @@ public class VisRestApiResumeTest extends VisRestApiTestTemplate {
 		String path = this.resumePath(LANGUAGE + "/status");
 		HttpResponse<String> response = this.sendWithTheSession(Fields.DELETE, path, CcpOtherConstants.EMPTY_JSON);
 		this.assertStatus(200, response);
+	}
+
+	/**
+	 * The engine of {@code /salvarVaga} through HTTP, with the session (since 2026-12-15): the text with a contact is
+	 * accepted with its seniorities in the query, the text without a contact is refused with 422.
+	 */
+	@Test
+	public void theJobPostingIsSavedThroughTheEndpointWithTheSession() {
+		String path = this.resumePath("/job-postings/save-job-posting?seniority=estag&seniority=junior");
+		String text = "Vaga de estagio em desenvolvimento Java com Spring Boot e SQL, remoto, rodada " + System.currentTimeMillis()
+				+ ". Envie o curriculo para vagas.restapi@empresa-de-teste.com.br ate sexta-feira.";
+		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON.put(JsonFieldNames.description, text);
+		HttpResponse<String> saved = this.sendWithTheSession(Fields.POST, path, jobPosting);
+		this.assertStatus(200, saved);
+		CcpJsonRepresentation savedBody = this.bodyOf(saved);
+		assertFalse(savedBody.getAsString(JsonFieldNames.postId).isEmpty());
+
+		String textWithoutContact = "Vaga de estagio em desenvolvimento Java com Spring Boot e SQL, remoto, rodada " + System.currentTimeMillis()
+				+ ". Interessados, falem com o recrutador responsavel pela selecao.";
+		CcpJsonRepresentation withoutContact = CcpOtherConstants.EMPTY_JSON.put(JsonFieldNames.description, textWithoutContact);
+		HttpResponse<String> refused = this.sendWithTheSession(Fields.POST, path, withoutContact);
+		this.assertStatus(422, refused);
 	}
 
 	@Test

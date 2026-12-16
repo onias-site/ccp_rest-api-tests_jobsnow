@@ -22,8 +22,10 @@ import com.vis.entities.VisEntityInstantMessageGroup;
 
 /**
  * 2026-11-23: the groups of the modal of the position form, read by id from the groups of each combination of the
- * position and from the name and the link of each chat. Runs over the groups loaded by the scripts 113 and 114 (the same
- * of production): area 1 in "Chuva de Vagas", area 2 in it and in "Vagas RH".
+ * position and from the name and the link of each chat. Runs over the groups loaded by the scripts 113, 114 and 193 (the
+ * same of production): area 1 in "Chuva de Vagas", area 2 in it and in "Vagas RH"; since 2026-12-15 the group of the
+ * university, technical and vocational positions is "Essa é a dança do desempregado" and takes every area but technology
+ * (2, 3 and 4).
  */
 public class InstantMessageGroupsOfThePositionTest {
 
@@ -53,9 +55,9 @@ public class InstantMessageGroupsOfThePositionTest {
 	@Test
 	public void eachAreaHasItsGroupsOnceAndSortedByName() {
 		assertEquals(List.of("Chuva de Vagas T.I + RH / R&S"), this.titles(1, List.of("junior", "senior"), List.of(11, 21, 10)));
-		assertEquals(List.of("Chuva de Vagas T.I + RH / R&S", "Vagas RH / Melhorias JobsNow"), this.titles(2, List.of("pleno"), List.of(11)));
-		assertEquals(List.of("JN Vagas de nível universitário, técnico ou profissionalizante"), this.titles(3, List.of("estag"), List.of(99)));
-		assertEquals(List.of("JN Vagas sem escolaridade ou diploma"), this.titles(4, List.of("unknown", "especialista"), List.of(55, 61)));
+		assertEquals(List.of("Chuva de Vagas T.I + RH / R&S", "Essa é a dança do desempregado", "Vagas RH / Melhorias JobsNow"), this.titles(2, List.of("pleno"), List.of(11)));
+		assertEquals(List.of("Essa é a dança do desempregado"), this.titles(3, List.of("estag"), List.of(99)));
+		assertEquals(List.of("Essa é a dança do desempregado", "JN Vagas sem escolaridade ou diploma"), this.titles(4, List.of("unknown", "especialista"), List.of(55, 61)));
 	}
 
 	@Test

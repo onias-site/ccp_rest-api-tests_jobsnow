@@ -10,6 +10,9 @@
 			},
 			"parameterName": {
 				"type": "text"
+			},
+			"exitBusiness": {
+				"type": "keyword"
 			}
 		}
 	}
