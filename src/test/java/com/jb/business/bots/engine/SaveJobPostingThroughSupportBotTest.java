@@ -61,6 +61,7 @@ import com.jn.entities.JnEntityGrouper;
 import com.jn.entities.JnEntityVirtualRecordsTotal;
 import com.ccp.json.validations.global.engine.CcpJsonValidationError;
 import com.vis.business.job.posting.VisBusinessSaveTheJobPostingThroughTheApi;
+import com.vis.business.job.posting.VisBusinessClassifyTheAreaOfTheJobPosting;
 import com.vis.business.job.posting.VisJobPostingLocks;
 import com.jn.utils.JnGroupers;
 import com.ccp.especifications.db.utils.entity.decorators.enums.CcpEntityExpurgableOptions;
@@ -685,11 +686,12 @@ public class SaveJobPostingThroughSupportBotTest {
 	}
 
 	/**
-	 * A text with no skill known is refused (since 2026-11-27): the exception of the second business is handled, only
-	 * logged, and the job posting is not saved; the e-mails of the text, registered by the first business, stay recruiters.
+	 * Since 2026-12-16 a text with at most one skill of vis_skill is a job posting of another area than technology: it is
+	 * saved (until then a text without skills was refused) with {@code technology} false, without the search of resumes,
+	 * the skills and the e-mail of resumes; the e-mails of the text stay recruiters.
 	 */
 	@Test
-	public void aTextWithoutSkillsIsNotSavedButItsRecruitersAre() {
+	public void aTextWithoutSkillsIsAJobPostingOfAnotherArea() {
 		// lorem ipsum: no word of the dictionary of skills (a Portuguese text easily has one, "so" is SO)
 		String recruiterEmail = "lorem." + this.run + "@empresa-exemplo.com.br";
 		this.recruiterEmails.add(recruiterEmail);
@@ -699,11 +701,28 @@ public class SaveJobPostingThroughSupportBotTest {
 
 		CcpJsonRepresentation key = this.keyOf(text);
 		this.savedJobPostings.add(key);
-		assertFalse("a text without skills is not saved", VisEntityJobPosting.ENTITY.exists(key));
+		CcpJsonRepresentation saved = VisEntityJobPosting.ENTITY.getOneById(key);
+		assertFalse("a text without skills is of another area", saved.getAsBoolean(VisEntityJobPosting.Fields.technology));
+		assertFalse("no skill", saved.containsAllFields(VisEntityJobPosting.Fields.skills));
+		assertFalse("no search of resumes", saved.containsAllFields(VisEntityJobPosting.Fields.resumeIds));
+		assertTrue("published as any other", saved.containsAllFields(VisEntityJobPosting.Fields.publishingMinute));
 		CcpJsonRepresentation recruiterKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityRecruiter.Fields.email, recruiterEmail);
-		assertTrue("the recruiters are registered before the refusal", VisEntityRecruiter.ENTITY.exists(recruiterKey));
+		assertTrue("the recruiters are registered", VisEntityRecruiter.ENTITY.exists(recruiterKey));
 		CcpJsonRepresentation recipientKey = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPostingEmailRecipient.Fields.email, recruiterEmail);
 		assertFalse("no e-mail went, no recipient is recorded", VisEntityJobPostingEmailRecipient.ENTITY.exists(recipientKey));
+	}
+
+	/** One skill does not make a job posting of technology; two do (since 2026-12-16). */
+	@Test
+	public void onlyMoreThanOneSkillMakesAJobPostingOfTechnology() {
+		String loremWithJava = "Lorem ipsum " + this.run + " dolor sit amet Java, consectetur adipiscing elit lorem." + this.run + "@empresa-exemplo.com.br";
+		String loremWithJavaAndPython = loremWithJava + " Python";
+		assertEquals(1, VisBusinessClassifyTheAreaOfTheJobPosting.countSkills(loremWithJava));
+		assertEquals(2, VisBusinessClassifyTheAreaOfTheJobPosting.countSkills(loremWithJavaAndPython));
+		CcpJsonRepresentation oneSkill = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, loremWithJava);
+		CcpJsonRepresentation twoSkills = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, loremWithJavaAndPython);
+		assertFalse(VisBusinessClassifyTheAreaOfTheJobPosting.INSTANCE.execute(oneSkill).getAsBoolean(VisEntityJobPosting.Fields.technology));
+		assertTrue(VisBusinessClassifyTheAreaOfTheJobPosting.INSTANCE.execute(twoSkills).getAsBoolean(VisEntityJobPosting.Fields.technology));
 	}
 
 	/**

@@ -25,6 +25,8 @@ public class JobPostingsPublishingBySeniorityTest {
 
 	private static final long INTERNS_AND_JUNIORS = -1009999999999L;
 
+	private static final long DANCA = -1001303593538L;
+
 	private static Map<String, Set<Long>> groupsOfEachSeniority() {
 		Map<String, Set<Long>> chatsBySeniority = new LinkedHashMap<>();
 		chatsBySeniority.put("estag", Set.of(CHUVA, INTERNS_AND_JUNIORS));
@@ -39,7 +41,7 @@ public class JobPostingsPublishingBySeniorityTest {
 	private static Set<Long> groupsOf(List<String> seniorities) {
 		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, "x");
 		CcpJsonRepresentation withTheSeniorities = seniorities.isEmpty() ? jobPosting : jobPosting.put(VisEntityJobPosting.Fields.seniority, seniorities);
-		Set<Long> chats = VisJobPostingsPublishing.getChatsOfTheJobPosting(withTheSeniorities, groupsOfEachSeniority());
+		Set<Long> chats = VisJobPostingsPublishing.getChatsOfTheJobPosting(withTheSeniorities, groupsOfEachSeniority(), Set.of(DANCA));
 		return chats;
 	}
 
@@ -52,6 +54,18 @@ public class JobPostingsPublishingBySeniorityTest {
 	public void aJobPostingForInternsOrJuniorsGoesAlsoToTheirGroup() {
 		assertEquals(Set.of(CHUVA, INTERNS_AND_JUNIORS), groupsOf(List.of("junior")));
 		assertEquals(Set.of(CHUVA, INTERNS_AND_JUNIORS), groupsOf(List.of("estag", "junior")));
+	}
+
+	/** Since 2026-12-16 a job posting of another area goes only to the groups of every other area, whatever its seniority. */
+	@Test
+	public void aJobPostingOfAnotherAreaGoesOnlyToTheGroupsOfEveryOtherArea() {
+		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, "x")
+				.put(VisEntityJobPosting.Fields.technology, false);
+		assertEquals(Set.of(DANCA), VisJobPostingsPublishing.getChatsOfTheJobPosting(jobPosting, groupsOfEachSeniority(), Set.of(DANCA)));
+		CcpJsonRepresentation junior = jobPosting.put(VisEntityJobPosting.Fields.seniority, List.of("junior"));
+		assertEquals(Set.of(DANCA), VisJobPostingsPublishing.getChatsOfTheJobPosting(junior, groupsOfEachSeniority(), Set.of(DANCA)));
+		CcpJsonRepresentation technology = jobPosting.put(VisEntityJobPosting.Fields.technology, true);
+		assertEquals(Set.of(CHUVA), VisJobPostingsPublishing.getChatsOfTheJobPosting(technology, groupsOfEachSeniority(), Set.of(DANCA)));
 	}
 
 	@Test

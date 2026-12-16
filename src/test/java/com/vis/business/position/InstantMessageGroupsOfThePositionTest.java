@@ -54,8 +54,11 @@ public class InstantMessageGroupsOfThePositionTest {
 
 	@Test
 	public void eachAreaHasItsGroupsOnceAndSortedByName() {
-		assertEquals(List.of("Chuva de Vagas T.I + RH / R&S"), this.titles(1, List.of("junior", "senior"), List.of(11, 21, 10)));
-		assertEquals(List.of("Chuva de Vagas T.I + RH / R&S", "Essa é a dança do desempregado", "Vagas RH / Melhorias JobsNow"), this.titles(2, List.of("pleno"), List.of(11)));
+		// since 2026-12-16 "Chuva de Vagas" takes only technology, every seniority; the group of interns and juniors only
+		// technology below pleno; "Essa é a dança do desempregado" every other area
+		assertEquals(List.of("Chuva de Vagas T.I + RH / R&S"), this.titles(1, List.of("pleno", "senior"), List.of(11, 21, 10)));
+		assertEquals(List.of("Chuva de Vagas T.I + RH / R&S", "Vagas de estágio, JR e Trainee em T.I"), this.titles(1, List.of("estag", "junior"), List.of(11, 21, 10)));
+		assertEquals(List.of("Essa é a dança do desempregado", "Vagas RH / Melhorias JobsNow"), this.titles(2, List.of("pleno"), List.of(11)));
 		assertEquals(List.of("Essa é a dança do desempregado"), this.titles(3, List.of("estag"), List.of(99)));
 		assertEquals(List.of("Essa é a dança do desempregado", "JN Vagas sem escolaridade ou diploma"), this.titles(4, List.of("unknown", "especialista"), List.of(55, 61)));
 	}
