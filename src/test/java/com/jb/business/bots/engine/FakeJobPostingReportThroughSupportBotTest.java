@@ -184,21 +184,32 @@ public class FakeJobPostingReportThroughSupportBotTest {
 	}
 
 	/**
-	 * Since 2026-12-16 the screen posts through the engine of /salvarVaga: a WhatsApp or an e-mail is a contact as good as a
-	 * link (until then only a link was), and the job posting keeps where it came from, {@code rankingsScreen}.
+	 * Since 2026-12-16 the screen posts through the engine of /salvarVaga, but its job posting still needs a link (the support
+	 * checks a report through it): a WhatsApp or an e-mail alone gets 422; with a link besides them, the job posting is saved
+	 * and keeps where it came from, {@code rankingsScreen}. Through the endpoint called by curl the e-mail alone is enough.
 	 */
 	@Test
-	public void theScreenTakesEveryKindOfContact() {
+	public void theScreenNeedsALinkBesidesTheOtherContacts() {
 		String poster = this.newUser("contact");
 		String withWhatsApp = "Vaga " + this.run + " para pessoa desenvolvedora backend com Java, Spring Boot, SQL e Git, "
 				+ "trabalhando com APIs REST e testes automatizados. WhatsApp (11) 98765-4321.";
 		String withEmail = "Vaga " + this.run + " para pessoa desenvolvedora backend com Java, Spring Boot, SQL e Git, "
 				+ "trabalhando com APIs REST e testes automatizados. Curriculos para vagas" + this.run + "@empresa.com.br";
 
-		CcpJsonRepresentation whatsAppKey = this.post(poster, withWhatsApp);
-		CcpJsonRepresentation emailKey = this.post(poster, withEmail);
-		assertEquals("rankingsScreen", VisEntityJobPosting.ENTITY.getOneById(whatsAppKey).getAsString(VisEntityJobPosting.Fields.source));
-		assertEquals("rankingsScreen", VisEntityJobPosting.ENTITY.getOneById(emailKey).getAsString(VisEntityJobPosting.Fields.source));
+		assertEquals(422, this.statusOfPosting(poster, withWhatsApp));
+		assertEquals(422, this.statusOfPosting(poster, withEmail));
+		assertFalse(VisEntityJobPosting.ENTITY.exists(keyOf(withWhatsApp)));
+		assertFalse(VisEntityJobPosting.ENTITY.exists(keyOf(withEmail)));
+
+		String withEmailAndLink = withEmail + " Candidate-se em https://empresa-exemplo.com.br/vagas/" + this.run;
+		CcpJsonRepresentation key = this.post(poster, withEmailAndLink);
+		assertEquals("rankingsScreen", VisEntityJobPosting.ENTITY.getOneById(key).getAsString(VisEntityJobPosting.Fields.source));
+
+		CcpJsonRepresentation throughCurl = CcpOtherConstants.EMPTY_JSON
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.email, poster)
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.description, withWhatsApp);
+		VisBusinessSaveTheJobPostingThroughTheApi.INSTANCE.execute(throughCurl);
+		assertEquals("endpoint", VisEntityJobPosting.ENTITY.getOneById(keyOf(withWhatsApp)).getAsString(VisEntityJobPosting.Fields.source));
 	}
 
 	/**
@@ -349,7 +360,8 @@ public class FakeJobPostingReportThroughSupportBotTest {
 	private int statusOfPosting(String poster, String text) {
 		CcpJsonRepresentation json = CcpOtherConstants.EMPTY_JSON
 				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.email, poster)
-				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.description, text);
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.description, text)
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.source, "rankingsScreen");
 		this.savedJobPostings.add(keyOf(text));
 		return statusOf(VisBusinessSaveTheJobPostingThroughTheApi.INSTANCE, json);
 	}

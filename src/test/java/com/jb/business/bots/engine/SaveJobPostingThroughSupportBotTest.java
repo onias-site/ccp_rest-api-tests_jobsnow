@@ -62,6 +62,7 @@ import com.jn.entities.JnEntityVirtualRecordsTotal;
 import com.ccp.json.validations.global.engine.CcpJsonValidationError;
 import com.vis.business.job.posting.VisBusinessSaveTheJobPostingThroughTheApi;
 import com.vis.business.job.posting.VisBusinessClassifyTheAreaOfTheJobPosting;
+import com.vis.business.job.posting.VisJobPostingContactLink;
 import com.vis.business.job.posting.VisJobPostingLocks;
 import com.jn.utils.JnGroupers;
 import com.ccp.especifications.db.utils.entity.decorators.enums.CcpEntityExpurgableOptions;
@@ -323,6 +324,12 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertEquals("", VisTelegramContact.findEmailLinkOrWhatsApp("Siga https://t.me/vagas e https://instagram.com/empresa"));
 		assertEquals("11987654321", VisTelegramContact.find("Ligue para (11) 98765-4321."));
 		assertEquals("1133334444", VisTelegramContact.find("Ligue para (11) 3333-4444."));
+
+		// the link of a site, required on the screen of the rankings, is found whatever else the text has (2026-12-16)
+		assertEquals("https://empresa.com.br/vagas/9", VisJobPostingContactLink.find("Curriculos para rh@empresa.com.br ou em https://empresa.com.br/vagas/9."));
+		assertEquals("https://empresa.com.br/vagas/9", VisJobPostingContactLink.find("WhatsApp https://wa.me/5511987654321 ou https://empresa.com.br/vagas/9"));
+		assertEquals("", VisJobPostingContactLink.find("Curriculos para rh@empresa.com.br ou WhatsApp https://wa.me/5511987654321"));
+		assertEquals("", VisJobPostingContactLink.find("Siga https://t.me/vagas e envie para rh@empresa.com.br"));
 	}
 
 	/**
