@@ -412,7 +412,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		VisBusinessSaveTheJobPostingThroughTheApi.INSTANCE.execute(forEverySeniority);
 		this.savedJobPostings.add(this.keyOf(otherText));
 		CcpJsonRepresentation savedForEverySeniority = VisEntityJobPosting.ENTITY.getOneById(this.keyOf(otherText));
-		assertFalse("no seniority: the job posting is for every one", savedForEverySeniority.containsAllFields(VisEntityJobPosting.Fields.seniority));
+		// since 2026-12-16 a job posting without seniorities is for pleno, senior and especialista (the default of the entity)
+		assertEquals(List.of("pleno", "senior", "especialista"), savedForEverySeniority.getAsStringList(VisEntityJobPosting.Fields.seniority));
 	}
 
 	/**
@@ -1060,7 +1061,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.\n"
 				+ "Esta vaga por exemplo encontrou 12 currículos (média CLT R$ 9.500,00, média PJ não informada, média de experiência 4,5 anos) "
 				+ "<a href=\"https://onias.site/curriculos/buscar?filtro=abc&email=" + SHARING_EMAIL + "\">Ver quais são estes currículos</a></b>\n\n"));
-		assertTrue(message, message.endsWith("\n\n<b>[AJUDE AS PESSOAS ENCAMINHANDO ESTA VAGA AO MÁXIMO DE GRUPOS E PESSOAS QUE VOCÊ PUDER 🙏🙏🙏]</b>"));
+		// the footer since 2026-12-16: the links of the other groups instead of the request to forward the job posting
+		assertTrue(message, message.endsWith("\n\nOutras vagas\nJr, trainee e estágio: https://t.me/+s9crhLq_tLdhZmU5\nTodas as áreas: https://t.me/+fHU2a0vppVFlZTVh\nTecnologia: https://t.me/joinchat/q_PRgF_18n00NjEx"));
 	}
 
 	/** A job posting with no resume (no link) gets the paragraph to the recruiters without the example. */
@@ -1070,7 +1072,7 @@ public class SaveJobPostingThroughSupportBotTest {
 				.put(VisEntityJobPosting.Fields.description, "y".repeat(120))
 				.put(VisEntityJobPosting.Fields.resumesCount, 0);
 		String message = this.piecesOf(jobPosting).get(0);
-		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.</b>\n\n<b>[AJUDE AS PESSOAS"));
+		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.</b>\n\nOutras vagas\n"));
 		assertFalse(message, message.contains("Esta vaga por exemplo"));
 	}
 
@@ -1095,7 +1097,7 @@ public class SaveJobPostingThroughSupportBotTest {
 		}
 		String lastPiece = pieces.get(pieces.size() - 1);
 		assertTrue(lastPiece, lastPiece.startsWith("<b>Recrutador, cadastre vagas"));
-		assertTrue(lastPiece, lastPiece.endsWith("VOCÊ PUDER 🙏🙏🙏]</b>"));
+		assertTrue(lastPiece, lastPiece.endsWith("Tecnologia: https://t.me/joinchat/q_PRgF_18n00NjEx"));
 		assertTrue(pieces.get(0), pieces.get(0).startsWith("<b>É cansativo buscar vagas pro teu perfil"));
 		String textPieces = String.join(" ", pieces.subList(0, pieces.size() - 1));
 		String expected = description.replace("&", "&amp;").replaceAll("\\s+", " ");

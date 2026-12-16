@@ -72,4 +72,10 @@ public class JobPostingsPublishingBySeniorityTest {
 	public void aJobPostingAboveJuniorStaysOutOfTheGroupOfInternsAndJuniors() {
 		assertEquals(Set.of(CHUVA), groupsOf(List.of("pleno", "senior")));
 	}
+
+	/** Since 2026-12-16 a job posting without seniorities is saved for pleno, senior and especialista: only the groups above junior. */
+	@Test
+	public void theDefaultSenioritiesGoOnlyToTheGroupsAboveJunior() {
+		assertEquals(Set.of(CHUVA), groupsOf(List.of("pleno", "senior", "especialista")));
+	}
 }
