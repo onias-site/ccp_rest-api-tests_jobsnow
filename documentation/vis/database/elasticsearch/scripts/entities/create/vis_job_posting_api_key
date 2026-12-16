@@ -1,0 +1,16 @@
+{
+	"mappings": {
+		"dynamic": "strict",
+		"properties": {
+			"apiKeyHash": {
+				"type": "keyword"
+			},
+			"posterEmail": {
+				"type": "keyword"
+			},
+			"expiresAt": {
+				"type": "long"
+			}
+		}
+	}
+}
