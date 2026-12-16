@@ -365,7 +365,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		String text = this.textWithSkills();
 		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityJobPosting.Fields.description, text)
-				.put(VisEntityJobPosting.Fields.timestamp, System.currentTimeMillis());
+				.put(VisEntityJobPosting.Fields.timestamp, System.currentTimeMillis())
+				.put(VisEntityJobPosting.Fields.source, "automation");
 		CcpJsonRepresentation withTheId = VisEntityJobPosting.ENTITY.getJsonWithHandledPrimaryKey(jobPosting);
 		VisEntityJobPosting.ENTITY.save(withTheId);
 		this.savedJobPostings.add(this.keyOf(text));
@@ -1147,7 +1148,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		long now = System.currentTimeMillis();
 		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON
 				.put(VisEntityJobPosting.Fields.description, text)
-				.put(VisEntityJobPosting.Fields.timestamp, now);
+				.put(VisEntityJobPosting.Fields.timestamp, now)
+				.put(VisEntityJobPosting.Fields.source, "automation");
 		CcpJsonRepresentation withTheId = VisEntityJobPosting.ENTITY.getJsonWithHandledPrimaryKey(jobPosting);
 		VisEntityJobPosting.ENTITY.save(withTheId);
 		this.savedJobPostings.add(this.keyOf(text));

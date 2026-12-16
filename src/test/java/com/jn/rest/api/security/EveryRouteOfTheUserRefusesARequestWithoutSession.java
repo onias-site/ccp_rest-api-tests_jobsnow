@@ -47,7 +47,7 @@ public class EveryRouteOfTheUserRefusesARequestWithoutSession {
 			{"8081", "GET", "recruiter/" + email + "/resumes-of-the-week"},
 			{"8081", "GET", "resume/" + email + "/positions"},
 			{"8081", "GET", "resume/" + email + "/job-postings"},
-			{"8081", "POST", "resume/" + email + "/job-postings/save-job-posting"},
+			{"8081", "POST", "resume/" + email + "/job-postings"},
 			{"8081", "POST", "resume/" + email + "/positions/interest"},
 			{"8081", "GET", "recruiter/" + email + "/resumes-of-the-position?title=x"},
 			{"8081", "GET", "recruiter/" + email + "/viewed-resumes/202611"},

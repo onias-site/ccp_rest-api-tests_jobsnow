@@ -78,7 +78,7 @@ public class VisRestApiResumeTest extends VisRestApiTestTemplate {
 	 */
 	@Test
 	public void theJobPostingIsSavedThroughTheEndpointWithTheSession() {
-		String path = this.resumePath("/job-postings/save-job-posting?seniority=estag&seniority=junior");
+		String path = this.resumePath("/job-postings?seniority=estag&seniority=junior&source=endpoint");
 		String text = "Vaga de estagio em desenvolvimento Java com Spring Boot e SQL, remoto, rodada " + System.currentTimeMillis()
 				+ ". Envie o curriculo para vagas.restapi@empresa-de-teste.com.br ate sexta-feira.";
 		CcpJsonRepresentation jobPosting = CcpOtherConstants.EMPTY_JSON.put(JsonFieldNames.description, text);

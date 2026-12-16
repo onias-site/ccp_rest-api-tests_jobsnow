@@ -49,6 +49,9 @@
 			},
 			"technology": {
 				"type": "boolean"
+			},
+			"source": {
+				"type": "keyword"
 			}
 		}
 	}

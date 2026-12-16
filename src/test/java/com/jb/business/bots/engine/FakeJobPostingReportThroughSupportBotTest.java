@@ -50,7 +50,7 @@ import com.jn.json.fields.validation.JnJsonInstantMessengerFields;
 import com.jn.utils.JnGroupers;
 import com.vis.business.job.posting.VisBusinessJobPostingsOfTheResume;
 import com.vis.business.job.posting.VisBusinessReportTheJobPosting;
-import com.vis.business.job.posting.VisBusinessSaveTheJobPostingOfTheUser;
+import com.vis.business.job.posting.VisBusinessSaveTheJobPostingThroughTheApi;
 import com.vis.business.job.posting.VisJobPostingLockResult;
 import com.vis.business.job.posting.VisJobPostingLocks;
 import com.vis.business.job.posting.VisJobPostingReportType;
@@ -183,19 +183,22 @@ public class FakeJobPostingReportThroughSupportBotTest {
 		assertFalse("the e-mail alone did not run /salvarRh", VisEntityRecruiter.ENTITY.exists(recruiterKey));
 	}
 
-	/** The only contact accepted from a user is a link: a WhatsApp or an e-mail as the contact gets 422. */
+	/**
+	 * Since 2026-12-16 the screen posts through the engine of /salvarVaga: a WhatsApp or an e-mail is a contact as good as a
+	 * link (until then only a link was), and the job posting keeps where it came from, {@code rankingsScreen}.
+	 */
 	@Test
-	public void theContactOfTheTextMustBeALink() {
+	public void theScreenTakesEveryKindOfContact() {
 		String poster = this.newUser("contact");
 		String withWhatsApp = "Vaga " + this.run + " para pessoa desenvolvedora backend com Java, Spring Boot, SQL e Git, "
 				+ "trabalhando com APIs REST e testes automatizados. WhatsApp (11) 98765-4321.";
 		String withEmail = "Vaga " + this.run + " para pessoa desenvolvedora backend com Java, Spring Boot, SQL e Git, "
 				+ "trabalhando com APIs REST e testes automatizados. Curriculos para vagas" + this.run + "@empresa.com.br";
 
-		assertEquals(422, this.statusOfPosting(poster, withWhatsApp));
-		assertEquals(422, this.statusOfPosting(poster, withEmail));
-		assertFalse(VisEntityJobPosting.ENTITY.exists(keyOf(withWhatsApp)));
-		assertFalse(VisEntityJobPosting.ENTITY.exists(keyOf(withEmail)));
+		CcpJsonRepresentation whatsAppKey = this.post(poster, withWhatsApp);
+		CcpJsonRepresentation emailKey = this.post(poster, withEmail);
+		assertEquals("rankingsScreen", VisEntityJobPosting.ENTITY.getOneById(whatsAppKey).getAsString(VisEntityJobPosting.Fields.source));
+		assertEquals("rankingsScreen", VisEntityJobPosting.ENTITY.getOneById(emailKey).getAsString(VisEntityJobPosting.Fields.source));
 	}
 
 	/**
@@ -333,9 +336,10 @@ public class FakeJobPostingReportThroughSupportBotTest {
 
 	private CcpJsonRepresentation post(String poster, String text) {
 		CcpJsonRepresentation json = CcpOtherConstants.EMPTY_JSON
-				.put(VisBusinessSaveTheJobPostingOfTheUser.Fields.email, poster)
-				.put(VisBusinessSaveTheJobPostingOfTheUser.Fields.description, text);
-		VisBusinessSaveTheJobPostingOfTheUser.INSTANCE.execute(json);
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.email, poster)
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.description, text)
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.source, "rankingsScreen");
+		VisBusinessSaveTheJobPostingThroughTheApi.INSTANCE.execute(json);
 		CcpJsonRepresentation key = keyOf(text);
 		this.savedJobPostings.add(key);
 		assertTrue("saved: " + text, VisEntityJobPosting.ENTITY.exists(key));
@@ -344,10 +348,10 @@ public class FakeJobPostingReportThroughSupportBotTest {
 
 	private int statusOfPosting(String poster, String text) {
 		CcpJsonRepresentation json = CcpOtherConstants.EMPTY_JSON
-				.put(VisBusinessSaveTheJobPostingOfTheUser.Fields.email, poster)
-				.put(VisBusinessSaveTheJobPostingOfTheUser.Fields.description, text);
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.email, poster)
+				.put(VisBusinessSaveTheJobPostingThroughTheApi.Fields.description, text);
 		this.savedJobPostings.add(keyOf(text));
-		return statusOf(VisBusinessSaveTheJobPostingOfTheUser.INSTANCE, json);
+		return statusOf(VisBusinessSaveTheJobPostingThroughTheApi.INSTANCE, json);
 	}
 
 	private int statusOfReporting(String reporter, CcpJsonRepresentation jobPostingKey, VisJobPostingReportType type) {
