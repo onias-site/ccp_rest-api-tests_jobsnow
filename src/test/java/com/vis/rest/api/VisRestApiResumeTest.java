@@ -4,6 +4,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Arrays;
 
@@ -16,6 +19,10 @@ import org.springframework.http.HttpHeaders;
 import com.ccp.constants.CcpOtherConstants;
 import com.ccp.decorators.CcpJsonFieldName;
 import com.ccp.decorators.CcpJsonRepresentation;
+import com.vis.business.job.posting.VisBusinessValidateTheJobPostingApiKey;
+import com.vis.business.job.posting.VisJobPostingLocks;
+import com.vis.entities.VisEntityJobPosting;
+import com.vis.entities.VisEntityJobPostingApiKey;
 import com.vis.entities.VisEntityResume;
 
 /**
@@ -92,6 +99,68 @@ public class VisRestApiResumeTest extends VisRestApiTestTemplate {
 		CcpJsonRepresentation withoutContact = CcpOtherConstants.EMPTY_JSON.put(JsonFieldNames.description, textWithoutContact);
 		HttpResponse<String> refused = this.sendWithTheSession(Fields.POST, path, withoutContact);
 		this.assertStatus(422, refused);
+	}
+
+	/**
+	 * The job postings of a region (since 2026-12-17): the API key of the job postings, sent in the header without any
+	 * session, saves a home office job posting and lists the ones of the ddd 10; the key is refused when it is unknown or of
+	 * another e-mail and does not open the other routes, and the list opens to a session too.
+	 */
+	@Test
+	public void theHomeOfficeJobPostingsAreSavedAndListedWithTheApiKey() throws Exception {
+		long run = System.currentTimeMillis();
+		String apiKey = "chave-de-teste-ddd-" + run;
+		CcpJsonRepresentation keyRecord = CcpOtherConstants.EMPTY_JSON
+				.put(VisEntityJobPostingApiKey.Fields.apiKeyHash, VisBusinessValidateTheJobPostingApiKey.hashOf(apiKey))
+				.put(VisEntityJobPostingApiKey.Fields.posterEmail, VisJobPostingLocks.hashOf(this.testVariables.VALID_EMAIL))
+				.put(VisEntityJobPostingApiKey.Fields.expiresAt, run + 3_600_000L);
+		VisEntityJobPostingApiKey.ENTITY.save(keyRecord);
+		String text = "Lorem ipsum " + run + " dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore: "
+				+ "https://empresa-exemplo.com.br/vagas/" + run;
+		String body = CcpOtherConstants.EMPTY_JSON.put(JsonFieldNames.description, text).asUgglyJson();
+		CcpJsonRepresentation jobPostingKey = CcpOtherConstants.EMPTY_JSON;
+		try {
+			String listPath = this.resumePath("/job-postings/ddd/10");
+			HttpResponse<String> saved = this.sendWithTheApiKey("POST", this.resumePath("/job-postings?ddd=10&source=endpoint"), body, apiKey);
+			this.assertStatus(200, saved);
+			jobPostingKey = this.bodyOf(saved);
+
+			String listed = "";
+			// the save is asynchronous: the consumer of the queue writes it in a moment
+			for (int attempt = 0; attempt < 60; attempt++) {
+				HttpResponse<String> list = this.sendWithTheApiKey("GET", listPath, "", apiKey);
+				this.assertStatus(200, list);
+				listed = list.body();
+				if(listed.contains(String.valueOf(run))) {
+					break;
+				}
+				Thread.sleep(500);
+			}
+			assertTrue(listed, listed.contains(text));
+			assertTrue(listed, listed.contains("Outras vagas"));
+
+			this.assertStatus(401, this.sendWithTheApiKey("GET", listPath, "", "chave-que-nao-existe-" + run));
+			this.assertStatus(401, this.sendWithTheApiKey("GET", "resume/outro" + run + "@teste.com/job-postings/ddd/10", "", apiKey));
+			this.assertStatus(401, this.sendWithTheApiKey("GET", this.resumePath("/rankings"), "", apiKey));
+			this.assertStatus(422, this.sendWithTheApiKey("GET", this.resumePath("/job-postings/ddd/20"), "", apiKey));
+			this.assertStatus(422, this.sendWithTheApiKey("POST", this.resumePath("/job-postings?ddd=10&ddd=11"), body, apiKey));
+			this.assertStatus(200, this.sendWithTheSession(Fields.GET, listPath, CcpOtherConstants.EMPTY_JSON));
+		} finally {
+			VisEntityJobPostingApiKey.ENTITY.delete(keyRecord);
+			if(false == jobPostingKey.isEmpty()) {
+				VisEntityJobPosting.ENTITY.delete(jobPostingKey);
+			}
+		}
+	}
+
+	/** As the robot does: only the key, without the headers of the session and, in the GET, without body. */
+	private HttpResponse<String> sendWithTheApiKey(String method, String path, String body, String apiKey) throws Exception {
+		HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:8081/" + path))
+				.header("apiKey", apiKey)
+				.header("Content-Type", "application/json")
+				.method(method, body.isEmpty() ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
+				.build();
+		return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
 	}
 
 	@Test

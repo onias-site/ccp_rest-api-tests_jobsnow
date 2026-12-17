@@ -52,6 +52,9 @@
 			},
 			"source": {
 				"type": "keyword"
+			},
+			"ddd": {
+				"type": "integer"
 			}
 		}
 	}
