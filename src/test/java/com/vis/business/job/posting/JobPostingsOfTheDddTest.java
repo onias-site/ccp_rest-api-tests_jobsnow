@@ -152,6 +152,8 @@ public class JobPostingsOfTheDddTest {
 		assertEquals("the header comes first", 0, header);
 		assertTrue("the text is as it was typed, not escaped", body > header);
 		assertTrue("the paragraph to the recruiters comes after the text", recruiters > body);
+		// since 2026-12-17 a job posting without resumes sends the recruiter to the screen of the job postings
+		assertTrue(message, message.contains("aderentes à sua vaga, clicando aqui (https://onias.site/curriculos/vagas-cadastradas)"));
 		assertTrue("the paragraph to the candidates is the last one", candidates > recruiters);
 		assertFalse("no tag of the html of Telegram", message.contains("<b>") || message.contains("<a ") || message.contains("&amp;"));
 	}

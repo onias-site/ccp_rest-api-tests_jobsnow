@@ -1140,7 +1140,7 @@ public class SaveJobPostingThroughSupportBotTest {
 				.put(VisEntityJobPosting.Fields.description, "y".repeat(120))
 				.put(VisEntityJobPosting.Fields.resumesCount, 0);
 		String message = this.piecesOf(jobPosting).get(0);
-		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.</b>\n\n<b>É cansativo buscar vagas"));
+		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga, <a href=\"https://onias.site/curriculos/vagas-cadastradas\">clicando aqui</a></b>\n\n<b>É cansativo buscar vagas"));
 		assertFalse(message, message.contains("Esta vaga por exemplo"));
 	}
 
