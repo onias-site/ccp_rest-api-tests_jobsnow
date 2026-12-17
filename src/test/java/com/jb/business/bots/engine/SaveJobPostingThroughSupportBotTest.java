@@ -784,17 +784,24 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertFalse("no e-mail went, no recipient is recorded", VisEntityJobPostingEmailRecipient.ENTITY.exists(recipientKey));
 	}
 
-	/** One skill does not make a job posting of technology; two do (since 2026-12-16). */
+	/**
+	 * Three skills do not make a job posting of technology; four do (since 2026-12-17, the user's choice; two did from
+	 * 2026-12-16 on, and SAP, ERP and TOTVS made a job posting of accounting one of technology).
+	 */
 	@Test
-	public void onlyMoreThanOneSkillMakesAJobPostingOfTechnology() {
+	public void onlyFourOrMoreSkillsMakeAJobPostingOfTechnology() {
 		String loremWithJava = "Lorem ipsum " + this.run + " dolor sit amet Java, consectetur adipiscing elit lorem." + this.run + "@empresa-exemplo.com.br";
-		String loremWithJavaAndPython = loremWithJava + " Python";
+		String loremWithThreeSkills = loremWithJava + " Python, Docker";
+		String loremWithFourSkills = loremWithThreeSkills + " e Kubernetes";
 		assertEquals(1, VisBusinessClassifyTheAreaOfTheJobPosting.countSkills(loremWithJava));
-		assertEquals(2, VisBusinessClassifyTheAreaOfTheJobPosting.countSkills(loremWithJavaAndPython));
+		assertEquals(3, VisBusinessClassifyTheAreaOfTheJobPosting.countSkills(loremWithThreeSkills));
+		assertEquals(4, VisBusinessClassifyTheAreaOfTheJobPosting.countSkills(loremWithFourSkills));
 		CcpJsonRepresentation oneSkill = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, loremWithJava);
-		CcpJsonRepresentation twoSkills = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, loremWithJavaAndPython);
+		CcpJsonRepresentation threeSkills = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, loremWithThreeSkills);
+		CcpJsonRepresentation fourSkills = CcpOtherConstants.EMPTY_JSON.put(VisEntityJobPosting.Fields.description, loremWithFourSkills);
 		assertFalse(VisBusinessClassifyTheAreaOfTheJobPosting.INSTANCE.execute(oneSkill).getAsBoolean(VisEntityJobPosting.Fields.technology));
-		assertTrue(VisBusinessClassifyTheAreaOfTheJobPosting.INSTANCE.execute(twoSkills).getAsBoolean(VisEntityJobPosting.Fields.technology));
+		assertFalse(VisBusinessClassifyTheAreaOfTheJobPosting.INSTANCE.execute(threeSkills).getAsBoolean(VisEntityJobPosting.Fields.technology));
+		assertTrue(VisBusinessClassifyTheAreaOfTheJobPosting.INSTANCE.execute(fourSkills).getAsBoolean(VisEntityJobPosting.Fields.technology));
 	}
 
 	/**
@@ -1313,7 +1320,7 @@ public class SaveJobPostingThroughSupportBotTest {
 		long emailsOfThisMonthBefore = counterOfTheMonthGroup(thisMonth + "-emails");
 		String recruiterEmail = "rh." + this.run + "@empresa-exemplo.com.br";
 		this.recruiterEmails.add(recruiterEmail);
-		String text = "Vaga " + this.run + " para pessoa desenvolvedora com Java, SQL e Git, contrato CLT, inicio imediato, envie o curriculo para "
+		String text = "Vaga " + this.run + " para pessoa desenvolvedora backend com Java, SQL e Git, contrato CLT, inicio imediato, envie o curriculo para "
 				+ recruiterEmail + " ou RH." + this.run + "@Empresa-Exemplo.com.br hoje.";
 		EMAIL_INBOX.sentEmails.clear();
 		this.operatorTypes("/salvarVaga");
@@ -1371,7 +1378,7 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertEquals("the e-mails sent today", emailsOfTodayBefore + 1, emailsOfToday);
 		assertEquals("the e-mails sent this month", emailsOfThisMonthBefore + 1, emailsOfThisMonth);
 
-		String secondText = "Segunda vaga " + this.run + " para pessoa desenvolvedora com Java e SQL, contrato PJ, envie o curriculo para "
+		String secondText = "Segunda vaga " + this.run + " para pessoa desenvolvedora backend com Java, SQL, Git e APIs REST, contrato PJ, envie o curriculo para "
 				+ recruiterEmail + " ainda hoje, por favor.";
 		this.operatorTypes("/salvarVaga");
 		this.operatorTypes(secondText);
@@ -1726,7 +1733,7 @@ public class SaveJobPostingThroughSupportBotTest {
 	public void aListOfYesterdayDoesNotKeepAwayTheEmailOfToday() {
 		String recruiterEmail = "ontem." + this.run + "@empresa-exemplo.com.br";
 		this.recruiterEmails.add(recruiterEmail);
-		String text = "Vaga " + this.run + " para pessoa desenvolvedora com Java, SQL e Git, contrato CLT, inicio imediato, envie o curriculo para "
+		String text = "Vaga " + this.run + " para pessoa desenvolvedora backend com Java, SQL e Git, contrato CLT, inicio imediato, envie o curriculo para "
 				+ recruiterEmail + " ainda hoje.";
 		EMAIL_INBOX.sentEmails.clear();
 		this.operatorTypes("/salvarVaga");
@@ -1749,7 +1756,7 @@ public class SaveJobPostingThroughSupportBotTest {
 		ElasticsearchLocal.update(copiesIndex, copyDocumentId, CcpOtherConstants.EMPTY_JSON.put(JnEntityDisposableRecord.Fields.trueTimestamp, yesterday));
 		ElasticsearchLocal.refresh(copiesIndex);
 
-		String secondText = "Segunda vaga " + this.run + " para pessoa desenvolvedora com Java e SQL, contrato PJ, envie o curriculo para "
+		String secondText = "Segunda vaga " + this.run + " para pessoa desenvolvedora backend com Java, SQL, Git e APIs REST, contrato PJ, envie o curriculo para "
 				+ recruiterEmail + " ainda hoje, por favor.";
 		this.operatorTypes("/salvarVaga");
 		this.operatorTypes(secondText);
