@@ -145,16 +145,20 @@ public class JobPostingsOfTheDddTest {
 		assertEquals(saved.getAsLongNumber(JnJsonCommonsFields.timestamp), jobPosting.getAsLongNumber(JnJsonCommonsFields.timestamp));
 		String message = jobPosting.getAsString(VisEntityJobPosting.Fields.description);
 		System.out.println(message);
-		int header = message.indexOf("Outras vagas\nJr, trainee e est");
+		// since 2026-12-17 the header and the footer go in the bold of WhatsApp: an asterisk before and after each one
+		String header = "*Muita vaga para olhar nesse grupo? veja só as que têm a ver com o seu cv (https://onias.site/meus-dados/vagas?tab=posts)\n"
+				+ "além disso, enviamos seu cv para 2 mil rhs todos os dias, cadastre (https://onias.site/meus-dados/meu-curriculo).*\n\n";
+		assertTrue(message, message.startsWith(header + text + "\n\n*Recrutador, cadastre vagas"));
 		int body = message.indexOf(text);
 		int recruiters = message.indexOf("Recrutador, cadastre vagas");
 		int candidates = message.indexOf("Fale comigo (https://t.me/onias_site_user_prd_bot)");
-		assertEquals("the header comes first", 0, header);
-		assertTrue("the text is as it was typed, not escaped", body > header);
+		int otherGroups = message.indexOf("Outras vagas\nJr, trainee e est");
 		assertTrue("the paragraph to the recruiters comes after the text", recruiters > body);
 		// since 2026-12-17 a job posting without resumes sends the recruiter to the screen of the job postings
 		assertTrue(message, message.contains("aderentes à sua vaga, clicando aqui (https://onias.site/curriculos/vagas-cadastradas)"));
-		assertTrue("the paragraph to the candidates is the last one", candidates > recruiters);
+		assertTrue("the paragraph to the candidates comes after the one to the recruiters", candidates > recruiters);
+		assertTrue("the links of the other groups close the footer", otherGroups > candidates);
+		assertTrue(message, message.endsWith("\nTecnologia: https://t.me/joinchat/q_PRgF_18n00NjEx*"));
 		assertFalse("no tag of the html of Telegram", message.contains("<b>") || message.contains("<a ") || message.contains("&amp;"));
 	}
 

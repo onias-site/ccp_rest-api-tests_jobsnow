@@ -1124,13 +1124,15 @@ public class SaveJobPostingThroughSupportBotTest {
 		assertEquals(1, pieces.size());
 		String message = pieces.get(0);
 		System.out.println("MESSAGE WITH RESUMES:\n" + message);
-		// since 2026-12-16 the links of the other groups are the header and the paragraph to the candidates is the footer
-		assertTrue(message, message.startsWith("Outras vagas\nJr, trainee e estágio: https://t.me/+s9crhLq_tLdhZmU5\nTodas as áreas: https://t.me/+fHU2a0vppVFlZTVh\nTecnologia: https://t.me/joinchat/q_PRgF_18n00NjEx\n\nVaga &lt;Java&gt; &amp; Spring "));
+		// since 2026-12-17 the header is the one to the candidates and the links of the other groups close the footer
+		assertTrue(message, message.startsWith("<b>Muita vaga para olhar nesse grupo? <a href=\"https://onias.site/meus-dados/vagas?tab=posts\">veja só as que têm a ver com o seu cv</a>\n"
+				+ "além disso, enviamos seu cv para 2 mil rhs todos os dias, <a href=\"https://onias.site/meus-dados/meu-curriculo\">cadastre</a></b>.\n\nVaga &lt;Java&gt; &amp; Spring "));
 		assertTrue(message, message.contains("<b>Recrutador, cadastre vagas e receba currículos exatamente aderentes à sua vaga.\n"
 				+ "Esta vaga por exemplo encontrou 12 currículos (média CLT R$ 9.500,00, média PJ não informada, média de experiência 4,5 anos) "
 				+ "<a href=\"https://onias.site/curriculos/buscar?filtro=abc&email=" + SHARING_EMAIL + "\">Ver quais são estes currículos</a></b>\n\n"));
 		assertTrue(message, message.endsWith("currículos</a></b>\n\n<b>É cansativo buscar vagas pro teu perfil neste grupo? <a href=\"https://t.me/onias_site_user_prd_bot\">Fale comigo</a>. "
-				+ "Gratuitamente enviamos seu currículo todos os dias a 2 mil emails de rh. Acompanhe as vagas condizentes com as palavras do teu currículo <a href=\"https://onias.site/meus-dados/vagas?tab=posts\">aqui</a></b>"));
+				+ "Gratuitamente enviamos seu currículo todos os dias a 2 mil emails de rh. Acompanhe as vagas condizentes com as palavras do teu currículo <a href=\"https://onias.site/meus-dados/vagas?tab=posts\">aqui</a></b>\n\n"
+				+ "Outras vagas\nJr, trainee e estágio: https://t.me/+s9crhLq_tLdhZmU5\nTodas as áreas: https://t.me/+fHU2a0vppVFlZTVh\nTecnologia: https://t.me/joinchat/q_PRgF_18n00NjEx"));
 	}
 
 	/** A job posting with no resume (no link) gets the paragraph to the recruiters without the example. */
@@ -1165,8 +1167,8 @@ public class SaveJobPostingThroughSupportBotTest {
 		}
 		String lastPiece = pieces.get(pieces.size() - 1);
 		assertTrue(lastPiece, lastPiece.startsWith("<b>Recrutador, cadastre vagas"));
-		assertTrue(lastPiece, lastPiece.endsWith(">aqui</a></b>"));
-		assertTrue(pieces.get(0), pieces.get(0).startsWith("Outras vagas\nJr, trainee e estágio: "));
+		assertTrue(lastPiece, lastPiece.endsWith("\nTecnologia: https://t.me/joinchat/q_PRgF_18n00NjEx"));
+		assertTrue(pieces.get(0), pieces.get(0).startsWith("<b>Muita vaga para olhar nesse grupo? "));
 		String textPieces = String.join(" ", pieces.subList(0, pieces.size() - 1));
 		String expected = description.replace("&", "&amp;").replaceAll("\\s+", " ");
 		assertTrue("the text is kept whole", textPieces.replaceAll("\\s+", " ").contains(expected));
@@ -1198,7 +1200,7 @@ public class SaveJobPostingThroughSupportBotTest {
 				continue;
 			}
 			assertEquals("user", message.getAsString(JnJsonInstantMessengerFields.botName));
-			assertTrue(messageText, messageText.startsWith("Outras vagas\n"));
+			assertTrue(messageText, messageText.startsWith("<b>Muita vaga para olhar nesse grupo? "));
 			boolean firstTime = chatsOfThisJobPosting.add(message.getAsLongNumber(JnJsonInstantMessengerFields.chatId));
 			assertTrue("a group got the job posting twice", firstTime);
 		}
