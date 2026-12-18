@@ -18,6 +18,13 @@ import org.junit.Test;
 import com.ccp.constants.CcpOtherConstants;
 import com.ccp.decorators.CcpFieldName;
 import com.ccp.decorators.CcpJsonRepresentation;
+import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
+import com.ccp.local.testings.implementations.CcpLocalInstances;
+import com.ccp.implementations.http.apache.mime.CcpApacheMimeHttp;
+import com.ccp.implementations.db.utils.elasticsearch.CcpElasticSearchDbRequest;
+import com.ccp.implementations.db.query.elasticsearch.CcpElasticSearchQueryExecutor;
+import com.ccp.implementations.db.crud.elasticsearch.CcpElasticSearchCrud;
+import com.ccp.implementations.db.bulk.elasticsearch.CcpElasticSerchDbBulk;
 import com.ccp.dependency.injection.CcpDependencyInjection;
 import com.ccp.implementations.json.gson.CcpGsonJsonHandler;
 import com.ccp.json.validations.global.engine.CcpJsonValidationError;
@@ -35,8 +42,18 @@ import com.vis.json.transformers.VisSeniorityType;
  */
 public class PositionFieldsTest {
 
+	// since 2026-12-17 the input of the screen counts the skills of the description (VisJsonValidatorPositionTechnologyNeedsSkills),
+	// which reads the dictionary of skills
 	static {
-		CcpDependencyInjection.loadAllDependencies(CcpGsonJsonHandler.INSTANCE);
+		CcpDependencyInjection.loadAllDependencies(
+				CcpLocalInstances.syncMensageriaListener,
+				CcpElasticSearchQueryExecutor.INSTANCE,
+				CcpElasticSearchDbRequest.INSTANCE,
+				CcpLocalCacheInstances.mock,
+				CcpElasticSerchDbBulk.INSTANCE,
+				CcpElasticSearchCrud.INSTANCE,
+				CcpGsonJsonHandler.INSTANCE,
+				CcpApacheMimeHttp.INSTANCE);
 	}
 
 	private static final long ONE_DAY = 24L * 60L * 60L * 1000L;
@@ -62,7 +79,8 @@ public class PositionFieldsTest {
 		CcpJsonRepresentation docker = new CcpJsonRepresentation("{\"skill\":\"DOCKER\",\"word\":\"DOCKER\",\"type\":\"shouldSkills\",\"category\":\"shouldSkills\"}");
 		CcpJsonRepresentation english = new CcpJsonRepresentation("{\"name\":\"Ingles\",\"level\":2}");
 		CcpJsonRepresentation sort = new CcpJsonRepresentation("{\"type\":\"desc\",\"field\":[\"clt\",\"shouldSkillsTotal\"]}");
-		StringBuilder description = new StringBuilder();
+		// since 2026-12-17 a position of technology needs more than 3 skills in its description
+		StringBuilder description = new StringBuilder("Java, Spring Boot, Docker e PostgreSQL. ");
 		for (int k = 0; k < 10; k++) {
 			description.append("description ");
 		}
@@ -117,6 +135,27 @@ public class PositionFieldsTest {
 		} catch (CcpJsonValidationError e) {
 			return false;
 		}
+	}
+
+	/**
+	 * Since 2026-12-17 the area of technology (resumeType 1) needs more than 3 skills found in the description by the
+	 * search of skills of the text: a job of a bakery is refused as technology and accepted in another area.
+	 */
+	@Test
+	public void theAreaOfTechnologyNeedsMoreThanThreeSkillsInTheDescription() {
+		// the input of the screen also requires the e-mail that receives the resumes
+		CcpJsonRepresentation fourSkills = this.position().put(VisEntityPosition.Fields.resumesEmail, "rh@jobsnow.com");
+		assertTrue("four skills in the description", this.acceptedAsInput(fourSkills));
+		String bakery = "Vaga de chapeiro para padaria na zona leste, regime CLT, salario de 2.649,75, refeicao no local, "
+				+ "vale-transporte e cesta basica. Interessados enviar curriculo pelo whatsapp.";
+		CcpJsonRepresentation bakeryAsTechnology = fourSkills.put(VisEntityPosition.Fields.description, bakery);
+		assertFalse("no skill, as technology", this.acceptedAsInput(bakeryAsTechnology));
+		CcpJsonRepresentation bakeryInAnotherArea = bakeryAsTechnology.put(VisEntityPosition.Fields.resumeType, 4);
+		assertTrue("no skill, in another area", this.acceptedAsInput(bakeryInAnotherArea));
+		String threeSkills = "Vaga de analista com Java, Docker e PostgreSQL, regime CLT, salario a combinar, beneficios de mercado e "
+				+ "trabalho presencial na zona leste.";
+		CcpJsonRepresentation threeSkillsAsTechnology = fourSkills.put(VisEntityPosition.Fields.description, threeSkills);
+		assertFalse("three skills, as technology", this.acceptedAsInput(threeSkillsAsTechnology));
 	}
 
 	@Test

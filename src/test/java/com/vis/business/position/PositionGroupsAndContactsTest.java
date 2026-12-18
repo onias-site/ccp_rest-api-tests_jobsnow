@@ -11,6 +11,13 @@ import org.junit.Test;
 import com.ccp.constants.CcpOtherConstants;
 import com.ccp.decorators.CcpFieldName;
 import com.ccp.decorators.CcpJsonRepresentation;
+import com.ccp.local.testings.implementations.cache.CcpLocalCacheInstances;
+import com.ccp.local.testings.implementations.CcpLocalInstances;
+import com.ccp.implementations.http.apache.mime.CcpApacheMimeHttp;
+import com.ccp.implementations.db.utils.elasticsearch.CcpElasticSearchDbRequest;
+import com.ccp.implementations.db.query.elasticsearch.CcpElasticSearchQueryExecutor;
+import com.ccp.implementations.db.crud.elasticsearch.CcpElasticSearchCrud;
+import com.ccp.implementations.db.bulk.elasticsearch.CcpElasticSerchDbBulk;
 import com.ccp.dependency.injection.CcpDependencyInjection;
 import com.ccp.implementations.json.gson.CcpGsonJsonHandler;
 import com.ccp.json.validations.global.engine.CcpJsonValidationError;
@@ -25,8 +32,18 @@ import com.vis.entities.VisEntityPosition;
  */
 public class PositionGroupsAndContactsTest {
 
+	// since 2026-12-17 the input of the screen counts the skills of the description (VisJsonValidatorPositionTechnologyNeedsSkills),
+	// which reads the dictionary of skills
 	static {
-		CcpDependencyInjection.loadAllDependencies(CcpGsonJsonHandler.INSTANCE);
+		CcpDependencyInjection.loadAllDependencies(
+				CcpLocalInstances.syncMensageriaListener,
+				CcpElasticSearchQueryExecutor.INSTANCE,
+				CcpElasticSearchDbRequest.INSTANCE,
+				CcpLocalCacheInstances.mock,
+				CcpElasticSerchDbBulk.INSTANCE,
+				CcpElasticSearchCrud.INSTANCE,
+				CcpGsonJsonHandler.INSTANCE,
+				CcpApacheMimeHttp.INSTANCE);
 	}
 
 	private static final List<Class<?>> VALIDATION_CLASSES = Arrays.asList(VisEntityPosition.Fields.class, VisPositionOfTheRecruiterFields.class);
@@ -38,7 +55,7 @@ public class PositionGroupsAndContactsTest {
 				.put(new CcpFieldName("min"), String.valueOf(now + 86_400_000L))
 				.put(new CcpFieldName("max"), String.valueOf(now + 30 * 86_400_000L));
 		CcpJsonRepresentation sort = new CcpJsonRepresentation("{\"type\":\"desc\",\"field\":[\"clt\"]}");
-		String description = "position used to test the rules of the groups and the contacts, with a description long enough to pass the minimum";
+		String description = "position of Java, Spring Boot, Docker and PostgreSQL used to test the rules of the groups and the contacts, with a description long enough to pass the minimum";
 		return CcpOtherConstants.EMPTY_JSON
 				.put(VisPositionOfTheRecruiterFields.email, "groups" + now + "@jobsnow.com")
 				.put(VisEntityPosition.Fields.recruiter, "groups" + now + "@jobsnow.com")

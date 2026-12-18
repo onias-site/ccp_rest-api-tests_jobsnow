@@ -82,9 +82,9 @@ public class PositionsOfTheRecruiterActionsTest {
 
 	private final String title = "position of the actions " + this.now;
 
-	private static final String DESCRIPTION = "the description of the position of the actions of the screen, long enough to pass the minimum of one hundred characters";
+	private static final String DESCRIPTION = "the description of the position of Java, Spring Boot, Docker and PostgreSQL of the actions of the screen, long enough to pass the minimum of one hundred characters";
 
-	private static final String OTHER_DESCRIPTION = "another description of the position of the actions of the screen, also long enough to pass the minimum of one hundred characters";
+	private static final String OTHER_DESCRIPTION = "another description of the position of Java, Spring Boot, Docker and PostgreSQL of the actions of the screen, also long enough to pass the minimum of one hundred characters";
 
 	private static String daysAhead(int days) {
 		long instant = System.currentTimeMillis() + days * 24L * 60L * 60L * 1000L;
